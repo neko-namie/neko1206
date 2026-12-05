@@ -1,0 +1,1881 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f1efe9">
+<title>猫になって歩く</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet" crossorigin="anonymous" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" crossorigin="anonymous" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css" crossorigin="anonymous" media="print" onload="this.media='all'">
+<style>
+/* VOICE: しずかで、やさしい。急かさない。
+   IDEA: ポケットに入れた野帳。記録するたびに小石をひとつ積む（「かわりゆく景色で石をつむ」）
+   PICTURE: 歩く画面の中央に、記録の数だけ積み上がる小石の山
+   COLOUR/TYPE: 灰色がかった紙の地、墨色の文字、日なたの黄を一点。書体はZen Kaku Gothic Newで統一
+   LAYOUT: 片手で持って使う縦一列。押す場所は大きく、文字は大きめに */
+:root{
+  --bg:#f1efe9; --paper:#fbfaf6; --ink:#232826; --sub:#6b706c; --line:#d9d6cd;
+  --sun:#f2b632; --sunInk:#3a2a00; --stone:#9a9d97; --night:#141817; --rec:#d6453d;
+  color-scheme:light;
+}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;overscroll-behavior:none}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:17px/1.65 "Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+  overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.hand{font-family:inherit}
+.screen{display:none;min-height:100dvh;flex-direction:column;
+  padding:calc(env(safe-area-inset-top) + 20px) 22px calc(env(safe-area-inset-bottom) + 24px)}
+.screen.on{display:flex}
+h1{font-size:40px;line-height:1.15;margin:0 0 6px;font-weight:600;text-wrap:balance}
+h2{font-size:24px;line-height:1.3;margin:0;font-weight:600}
+p{margin:0}
+.sub{color:var(--sub);font-size:15px}
+.btn{appearance:none;border:0;border-radius:10px;font:inherit;font-weight:700;
+  min-height:56px;padding:0 28px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:10px}
+.btn:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+.primary{background:var(--ink);color:var(--paper)}
+.btn:disabled{opacity:.35;cursor:default}
+.sunbtn{background:var(--sun);color:var(--sunInk)}
+.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.link{background:none;border:0;color:var(--sub);font:inherit;font-size:15px;text-decoration:underline;padding:12px;cursor:pointer;min-height:44px}
+.wide{width:100%}
+input[type=text],textarea{width:100%;font:inherit;font-size:18px;padding:14px 16px;border:1.5px solid var(--line);
+  border-radius:8px;background:var(--paper);color:var(--ink)}
+textarea{min-height:120px;resize:vertical;line-height:1.6}
+label{display:block;font-size:15px;color:var(--sub);margin:0 0 6px}
+.grow{flex:1}
+.stack>*+*{margin-top:14px}
+
+/* start */
+#start .hero{flex:1;display:flex;flex-direction:column;justify-content:center;gap:22px}
+#start .logo{width:150px;height:auto}
+.picker{display:flex;flex-wrap:wrap;gap:10px}
+.picker button{border:2px solid transparent;background:none;padding:2px;border-radius:10px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;font:inherit;font-size:12px;color:var(--sub);min-width:48px}
+.picker button svg{width:40px;height:40px;display:block}
+.picker button[aria-pressed=true]{border-color:var(--ink);color:var(--ink);font-weight:700}
+.coatrow{display:flex;align-items:center;gap:16px}
+.coatrow .preview{width:84px;height:54px;flex:none}
+
+/* walk */
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+#walk .top{align-items:center}
+.mestone{border:0;background:none;padding:4px;margin:-4px;cursor:pointer;line-height:0}
+.mestone svg{width:60px;height:40px;display:block}
+.mesheet{z-index:2500}
+.mesheet .box{max-height:calc(100vh - 32px);overflow:auto}
+.mesheet label{display:block;margin-bottom:8px}
+.catname{font-size:22px;font-weight:600}
+.cairn{flex:1;display:flex;align-items:flex-end;justify-content:center;min-height:240px;padding:10px 0}
+.cairn svg{width:min(88vw,380px);height:auto;max-height:48dvh;overflow:visible}
+.sw{display:inline-block;width:16px;height:16px;vertical-align:-3px;margin-right:4px}
+.sw svg{width:16px;height:16px;display:block}
+.card .edit{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.card .edit textarea{min-height:90px}
+.count{text-align:center;color:var(--sub);font-size:15px;margin:4px 0 0}
+.count:empty{display:none}
+.walkmsg{text-align:center;font-size:17px;margin:6px 0 16px;text-wrap:balance;word-break:auto-phrase}
+.crouch{width:100%;min-height:84px;font-size:22px;border-radius:14px}
+
+/* still */
+#still{background:var(--night);color:#e9e6dd;justify-content:center;align-items:center;position:relative;
+  user-select:none;-webkit-user-select:none;touch-action:none;overflow:hidden}
+#still .bgimg{position:absolute;inset:-30px;background-size:cover;background-position:center;filter:blur(24px) brightness(.35);opacity:.9}
+#still .stillbox{position:relative;display:flex;flex-direction:column;align-items:center;gap:26px;padding:0 24px;max-width:520px}
+#still .msg{font-size:21px;text-align:center;line-height:1.7;margin:0}
+#still .topiclist{list-style:none;margin:0;padding:0;font-size:16px;line-height:2.1;color:rgba(233,230,221,.82);text-align:center}
+#still .ring{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 96px);width:46px;height:46px}
+#still .skip{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 24px);
+  background:rgba(233,230,221,.12);color:rgba(233,230,221,.8);border:1px solid rgba(233,230,221,.25);border-radius:10px;
+  font:inherit;font-size:14px;min-height:40px;padding:0 16px;cursor:pointer;transition:background .6s,color .6s}
+#still .skip.ready{background:var(--sun);border-color:var(--sun);color:var(--sunInk);font-size:16px;font-weight:700;min-height:48px;padding:0 22px}
+/* カメラ */
+#camera{background:#000;color:#fff;padding:0;position:relative;overflow:hidden}
+#camera canvas,#camera video{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100vw,150dvh);height:auto;aspect-ratio:3/2;object-fit:cover}
+#camera video{opacity:0;pointer-events:none}
+#camera .camtop{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 14px) 16px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;
+  background:linear-gradient(rgba(0,0,0,.55),transparent)}
+#camera .camclose{background:rgba(0,0,0,.45);border:0;color:#fff;font:inherit;font-size:14px;min-height:38px;padding:0 14px;border-radius:10px;cursor:pointer}
+#camera .cambottom{position:absolute;left:0;right:0;bottom:0;padding:20px 16px calc(env(safe-area-inset-bottom) + 26px);display:flex;flex-direction:column;align-items:center;gap:12px;
+  background:linear-gradient(transparent,rgba(0,0,0,.6))}
+#camera .hint{font-size:14px;color:rgba(255,255,255,.85)}
+#camera{touch-action:none}
+.zoombar{display:flex;gap:8px;align-items:center;position:relative}
+.zoombar button{width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font:700 13px "Zen Kaku Gothic New",sans-serif;cursor:pointer;padding:0}
+.zoombar button[aria-pressed=true]{background:#fff;color:var(--ink)}
+.zoombar span{position:absolute;left:100%;margin-left:8px;color:#fff;font-size:13px;font-weight:700;white-space:nowrap}
+#camera .shutter{width:78px;height:78px;border-radius:50%;border:4px solid #fff;background:rgba(255,255,255,.25);cursor:pointer;padding:0}
+#camera .shutter:active{background:rgba(255,255,255,.6)}
+#camera .shutter:disabled{opacity:.4}
+#camera .camfallback{background:none;border:0;color:#fff;text-decoration:underline;font:inherit;font-size:14px;min-height:44px;cursor:pointer}
+
+/* ask */
+.thumb{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:12px;background:var(--line);display:block}
+.qlabel{font-size:14px;color:var(--sub);margin-top:18px}
+.topics{list-style:none;padding:0;margin:8px 0 6px}
+.topics li{font-size:19px;line-height:1.5;padding:9px 0 9px 22px;position:relative;border-bottom:1px solid var(--line);word-break:auto-phrase}
+.topics li::before{content:"";position:absolute;left:4px;top:19px;width:8px;height:8px;border-radius:50%;background:var(--stone)}
+.micwrap{display:flex;flex-direction:column;align-items:center;gap:10px;margin:6px 0 16px}
+.mic{width:96px;height:96px;border-radius:50%;border:0;background:var(--rec);color:#fff;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(214,69,61,.35)}
+.mic.recording{animation:pulse 1.6s ease-in-out infinite;background:#a8322b}
+.mic svg{width:40px;height:40px}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(214,69,61,.45)}50%{box-shadow:0 0 0 18px rgba(214,69,61,0)}}
+.mictext{font-size:15px;color:var(--sub);text-align:center;min-height:1.6em}
+.live{font-size:17px;color:var(--ink);background:var(--paper);border-radius:8px;padding:12px 14px;min-height:3em;display:none}
+.live.on{display:block}
+.live i{color:var(--sub);font-style:normal}
+audio{width:100%;margin-top:6px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row .btn{flex:1}
+
+/* list */
+.card{background:var(--paper);border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.card img{width:100%;aspect-ratio:3/2;object-fit:cover;display:block}
+.card .body{padding:14px 16px 16px}
+.card .meta{font-size:13px;color:var(--sub);display:flex;gap:10px;flex-wrap:wrap}
+.card .q{font-size:15px;color:var(--sub);margin-top:8px}
+.card .t{font-size:18px;margin-top:4px;white-space:pre-wrap}
+.card .acts{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+.card a{color:var(--sub);font-size:14px}
+.empty{color:var(--sub);text-align:center;padding:40px 0}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 28px);transform:translate(-50%,20px);
+  background:var(--ink);color:var(--paper);padding:12px 22px;border-radius:10px;opacity:0;transition:.4s;pointer-events:none;
+  white-space:nowrap;font-size:16px;z-index:3100}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.dlg{position:fixed;inset:0;background:rgba(20,24,23,.5);display:none;align-items:flex-end;justify-content:center;z-index:3000;padding:16px}
+.dlg.on{display:flex}
+.dlg .box{background:var(--paper);border-radius:14px;padding:22px;width:100%;max-width:480px}
+.dlg .box p{margin-bottom:16px}
+.warn{background:#fbe9c6;color:#5a3d00;border-radius:8px;padding:10px 14px;font-size:14px;line-height:1.6;margin:0 0 14px}
+.sync{text-align:center;font-size:13px;color:var(--sub);min-height:1.4em;margin-top:4px}
+.links{display:flex;justify-content:center;gap:4px;flex-wrap:wrap}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:5px;background:var(--line);color:var(--sub)}
+.tag.ok{background:#e3ecdf;color:#3f5b37}
+.tag.pick{background:var(--sun);color:var(--sunInk);font-weight:700}
+.walkbtns{display:flex;flex-direction:column;gap:12px}
+
+
+/* みんなの記録 */
+#all{padding-left:0;padding-right:0}
+#all .top{padding:0 22px}
+.tabs{display:flex;gap:6px;padding:12px 22px}
+.tabs button{flex:1;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:transparent;font:inherit;font-weight:700;color:var(--sub);cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+#mapbox,#mymapbox{position:relative;z-index:0;isolation:isolate;height:calc(100dvh - 240px);min-height:340px;margin:0 12px;border-radius:12px;overflow:hidden;background:#dcdad2}
+#allcards{padding:0 22px}
+.allinfo{font-size:13px;color:var(--sub);padding:8px 22px 0}
+.pm{width:52px;height:62px;position:relative;--c:#fff;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
+.pm .ph{position:absolute;left:0;top:0;width:52px;height:52px;border-radius:50%;background:var(--c);padding:4px;box-sizing:border-box}
+.pm .ph span{display:block;width:100%;height:100%;border-radius:50%;overflow:hidden;background:#9a9d97}
+.leaflet-container .leaflet-marker-pane .pm img{width:100%!important;height:100%!important;max-width:none!important;object-fit:cover;border-radius:50%;display:block}
+.pm::after{content:"";position:absolute;left:50%;top:48px;margin-left:-8px;border-style:solid;border-width:13px 8px 0;border-color:var(--c) transparent transparent}
+.leaflet-container .leaflet-tile-container img.leaflet-tile{mix-blend-mode:plus-lighter}
+.pm.titled .ph{box-shadow:0 0 0 3px var(--sun)}
+.pm.dim{opacity:.35}
+.pm.sel{transform:scale(1.25);transform-origin:50% 100%}
+.pm.sel .ph:not(.back){box-shadow:0 0 0 3px var(--ink)}
+.pm.sel::before{content:"";position:absolute;left:50%;top:61px;width:14px;height:6px;margin-left:-7px;border-radius:50%;background:var(--ink);opacity:.5}
+.dthumb{display:none}
+.staffmode .dthumb{display:block;border:0;padding:0;background:none;cursor:zoom-in;line-height:0}
+.staffmode .dthumb img{width:150px;aspect-ratio:3/2;object-fit:cover;border-radius:8px}
+.pm .ph.back{transform:translate(6px,-5px);opacity:.75}
+.pm.grp b{background:var(--sun);color:var(--ink)}
+.marker-cluster{background:none!important}
+.pm b{position:absolute;top:-6px;right:-8px;min-width:22px;height:22px;padding:0 5px;border-radius:6px;background:var(--ink);color:#fff;
+  font:700 12px/22px "Zen Kaku Gothic New",sans-serif;text-align:center}
+.basebtn{font:700 13px "Zen Kaku Gothic New",sans-serif;padding:7px 12px;border-radius:8px;border:2px solid rgba(0,0,0,.2);background:#fff;color:var(--ink);cursor:pointer}
+.myacts{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+.myacts span{display:flex;gap:8px}
+.ibtn{width:40px;height:40px;border-radius:8px;border:1.5px solid var(--line,#d9d6cd);background:transparent;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.ibtn svg{width:20px;height:20px}
+#detail .edit textarea{width:100%;min-height:90px}
+#detail .edit .row{margin-top:8px}
+.me{width:16px;height:16px;border-radius:50%;background:#2f7de1;border:3px solid #fff;box-shadow:0 0 0 6px rgba(47,125,225,.25)}
+/* みんなの記録：絞り込み・詳細 */
+.chips{display:flex;gap:6px;overflow-x:auto;padding:12px 22px 0;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;min-height:38px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--paper);font:inherit;font-size:15px;color:var(--ink);cursor:pointer;white-space:nowrap}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.allwrap{display:block}
+.detail{position:fixed;inset:0;z-index:2000;background:var(--bg);overflow-y:auto;padding:calc(env(safe-area-inset-top) + 14px) 18px calc(env(safe-area-inset-bottom) + 30px)}
+.detail[hidden]{display:none}
+.dhead{display:flex;justify-content:flex-end;position:sticky;top:-14px;z-index:1}
+.dhead button{background:var(--paper);border:1px solid var(--line);border-radius:10px;font:inherit;font-size:15px;min-height:40px;padding:0 16px;cursor:pointer}
+.dtitle{font-size:22px;line-height:1.35;margin:6px 0 10px}
+.dtitle .ttlbadge{font-size:22px;padding:6px 14px 6px 12px}
+.dphoto{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:10px;display:block;background:var(--line)}
+.dmeta{font-size:14px;color:var(--sub);display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.dmeta b{color:var(--ink);font-size:17px}
+.dtext{font-size:16px;white-space:pre-wrap;margin-top:6px}
+.layers{margin-top:22px;border-left:3px solid var(--line);padding-left:14px}
+.layers h3{font-size:15px;color:var(--sub);margin:0 0 8px;font-weight:700}
+.layer{padding:12px 0;border-bottom:1px solid var(--line)}
+.layer:last-child{border-bottom:0}
+.layer .lmeta{font-size:13px;color:var(--sub);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.layer .lmeta b{color:var(--ink);font-size:15px}
+.layer img{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:8px;display:block;margin-top:8px}
+.layer .t{font-size:17px;white-space:pre-wrap;margin-top:4px}
+.dstaff{margin-top:22px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:16px}
+.dstaff h3{font-size:15px;margin:0 0 8px}
+.dstaff .row{margin-bottom:14px}
+.dstaff input[type=text],.dstaff textarea{font-size:17px}
+.dstaff textarea{min-height:80px}
+#drevisit{margin-top:20px}
+.dstaff .row input[type=text]{flex:1}
+.dempty{color:var(--sub);text-align:center;padding:60px 10px}
+@media (min-width:900px){
+  #all{padding-bottom:12px}
+  .allwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px;padding:0 18px 0 0}
+  #allcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;align-items:start;max-height:calc(100dvh - 200px);overflow-y:auto;padding-bottom:12px}
+  #allcards>*+*{margin-top:0}
+  .dphoto{max-height:30dvh}
+  .staffmode .dphoto{display:none}
+  .allmain{position:relative}
+  .photopop{position:absolute;left:14px;right:14px;top:70px;z-index:1500;background:var(--paper);border-radius:12px;padding:10px;box-shadow:0 18px 50px rgba(20,24,23,.35)}
+  .photopop img{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:8px;display:block}
+  .photopop button{position:absolute;top:18px;right:18px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(20,24,23,.6);color:#fff;font-size:22px;line-height:40px;cursor:pointer}
+  .dstaff{padding:18px 20px}
+  .dstaff textarea{min-height:120px}
+  .detail{position:static;inset:auto;z-index:auto;height:calc(100dvh - 200px);border-radius:12px;border:1px solid var(--line);background:var(--paper);margin-top:12px;padding:16px 20px}
+  .detail[hidden]{display:block!important}
+  .dhead{display:none}
+  #mapbox{height:calc(100dvh - 200px)}
+  .dtext{font-size:17px}
+  .layer .t{font-size:19px}
+}
+.pop{width:220px;font-family:"Zen Kaku Gothic New",sans-serif}
+.pop img{width:100%;border-radius:6px;display:block}
+.pop .c{font-weight:700;margin-top:6px}
+.pop .q{color:#6b706c;font-size:12px;margin-top:2px}
+.pop .t{font-size:15px;margin-top:4px;white-space:pre-wrap}
+.pop audio{width:100%;height:36px;margin-top:6px}
+.ttlbadge{display:inline-flex;align-items:center;gap:6px;background:#fbe9c6;color:#4a3300;border-radius:6px;padding:4px 12px 4px 10px;font-weight:700;line-height:1.4}
+.ttlbadge svg{width:14px;height:14px;flex:none;color:#b07a00}
+.ttlbadge small{font-size:11px;font-weight:700;color:#8a6200;letter-spacing:.02em}
+.card .ttl{font-size:17px;margin:8px 0 2px}
+.card .ttl .ttlbadge{font-size:17px}
+.card{cursor:pointer}
+#list .tabs{padding:0 0 12px}
+#mymapbox{margin:0}
+.ver{position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:11px;color:var(--sub);opacity:.6;z-index:2500;pointer-events:none}
+.testbadge{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 6px);left:8px;font-size:12px;background:var(--sun);color:var(--sunInk);
+  padding:2px 8px;border-radius:10px;z-index:2500;display:none}
+</style>
+</head>
+<body>
+
+<span class="testbadge" id="testbadge">テストモード</span>
+<span class="ver" id="ver"></span>
+
+<!-- はじまり -->
+<section class="screen" id="start">
+  <div class="hero">
+    <p class="warn" id="inapp" hidden>LINEなどのアプリの中で開いています。カメラやマイクが使えないことがあるので、メニューから「Safariで開く」（Androidは「Chromeで開く」）を選んでください。</p>
+    <svg class="logo" viewBox="0 0 150 90" aria-hidden="true">
+      <ellipse cx="75" cy="80" rx="58" ry="7" fill="#d9d6cd"/>
+      <path d="M38 78c0-22 16-36 37-36s37 14 37 36z" fill="#232826"/>
+      <path d="M52 50l-6-20 18 12zM98 50l6-20-18 12z" fill="#232826"/>
+      <circle cx="64" cy="58" r="3" fill="#f2b632"/><circle cx="86" cy="58" r="3" fill="#f2b632"/>
+    </svg>
+    <div>
+      <h1 class="hand">猫になって<br>歩く</h1>
+    </div>
+    <div>
+      <label for="catname">あなたはなんという猫？</label>
+      <input type="text" id="catname" placeholder="例：たま" autocomplete="off" maxlength="30">
+    </div>
+    <div>
+      <label>毛の色</label>
+      <div class="picker" id="coatpick"></div>
+    </div>
+    <div>
+      <label>柄</label>
+      <div class="coatrow"><div class="picker" id="patpick"></div><svg class="preview" id="coatprev" viewBox="0 0 84 54" aria-hidden="true"></svg></div>
+    </div>
+  </div>
+  <button class="btn primary wide" id="go" disabled>歩きはじめる</button>
+</section>
+
+<!-- 歩く -->
+<section class="screen" id="walk">
+  <div class="top">
+    <button class="mestone" id="mestone" aria-label="じぶんの猫"><svg id="mestonesvg" viewBox="0 0 60 40" aria-hidden="true"></svg></button>
+  </div>
+  <div class="cairn"><svg id="cairn" viewBox="0 0 300 200" preserveAspectRatio="xMidYMax meet" aria-hidden="true"></svg></div>
+  <p class="count" id="count"></p>
+  <p class="walkmsg">気になった場所でしゃがんで、写真を撮ってみよう</p>
+  <div class="walkbtns">
+  <button class="btn sunbtn crouch" id="crouch">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+    ここで写真を撮る
+  </button>
+  </div>
+  <p class="sync" id="syncline"></p>
+  <p class="sync" id="gpsline"></p>
+  <div class="links">
+    <button class="link" id="toall">記録をみる</button>
+  </div>
+  <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+</section>
+
+<!-- 1分間 -->
+<section class="screen" id="still" aria-live="polite">
+  <div class="bgimg" id="stillbg"></div>
+  <div class="stillbox">
+    <p class="msg" id="stillmsg">じっと、とどまってみよう</p>
+    <ul class="topiclist" id="topiclist"></ul>
+  </div>
+  <svg class="ring" viewBox="0 0 46 46" aria-hidden="true">
+    <circle cx="23" cy="23" r="20" fill="none" stroke="rgba(233,230,221,.15)" stroke-width="2"/>
+    <circle id="ringarc" cx="23" cy="23" r="20" fill="none" stroke="rgba(233,230,221,.55)" stroke-width="2"
+      stroke-dasharray="125.66" stroke-dashoffset="125.66" transform="rotate(-90 23 23)" stroke-linecap="round"/>
+  </svg>
+  <button class="skip" id="skip">スキップ</button>
+</section>
+
+<!-- カメラ -->
+<section class="screen" id="camera">
+  <video id="camvideo" playsinline muted autoplay></video>
+  <canvas id="camcanvas"></canvas>
+  <div class="camtop">
+    <span></span>
+    <button class="camclose" id="camclose">やめる</button>
+  </div>
+  <div class="cambottom">
+    <p class="hint" id="camhint">しゃがんで、低いところから</p>
+    <div class="zoombar" id="zoombar"><button data-z="1">1×</button><button data-z="2">2×</button><button data-z="3">3×</button><span id="zoomlabel"></span></div>
+    <button class="shutter" id="shutter" aria-label="撮る"></button>
+    <button class="camfallback" id="camfallback" hidden>うまく映らないときは、スマホのカメラで撮る</button>
+  </div>
+</section>
+
+<!-- 問い -->
+<section class="screen" id="ask">
+  <img class="thumb" id="askimg" alt="撮った写真">
+  <div class="micwrap" id="micwrap">
+    <button class="mic" id="mic" aria-label="話す">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+    </button>
+    <p class="mictext" id="mictext">ボタンを押して、スマホに話しかける</p>
+  </div>
+  <div id="clips" class="stack" style="margin-top:6px"></div>
+  <div class="stack" style="margin-top:16px">
+    <div>
+      <label for="words" id="wordslabel">直接入力することもできます</label>
+      <textarea id="words" placeholder="感じたこと、思い出したこと"></textarea>
+    </div>
+    <button class="btn primary wide" id="save">記録を完了する</button>
+    <div class="row" style="justify-content:space-between">
+      <span></span>
+      <button class="link" id="discard">記録しないで戻る</button>
+    </div>
+  </div>
+</section>
+
+<!-- 記録 -->
+<section class="screen" id="list">
+  <div class="top" style="margin-bottom:18px">
+    <h2 class="hand">積んだ石</h2>
+    <button class="link" id="back" style="padding-right:0">戻る</button>
+  </div>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="mytabmap" aria-selected="true">地図</button>
+    <button role="tab" id="mytablist" aria-selected="false">一覧</button>
+  </div>
+  <div id="mymapview"><div id="mymapbox"></div><p class="sub" id="mymapnote" style="margin-top:8px"></p></div>
+  <div id="mylistview" hidden><div class="stack" id="cards"></div></div>
+</section>
+
+<!-- みんなの記録 -->
+<section class="screen" id="all">
+  <div class="top">
+    <h2 class="hand">みんなの石</h2>
+    <button class="link" id="back2" style="padding-right:0">戻る</button>
+    <button class="link" id="resetall" style="padding-right:0" hidden>リセット</button>
+  </div>
+  <div class="chips" id="catchips"></div>
+  <div class="allwrap">
+    <div class="allmain">
+      <div class="photopop" id="photopop" hidden><img id="photopopimg" alt=""><button id="photopopclose" aria-label="写真を閉じる">×</button></div>
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tabmap" aria-selected="true">地図</button>
+        <button role="tab" id="tablist" aria-selected="false">一覧</button>
+      </div>
+      <div id="mapview"><div id="mapbox"></div></div>
+      <div id="listview" hidden><div class="stack" id="allcards"></div></div>
+      <p class="allinfo" id="allinfo"></p>
+    </div>
+    <aside class="detail" id="detail" hidden aria-live="polite">
+      <div class="dhead"><button id="dclose">閉じる</button></div>
+      <div id="dbody"><p class="dempty">地図のピンを押すと、ここに表示されます</p></div>
+      <button class="btn sunbtn wide" id="drevisit" hidden>ここで記録を重ねる</button>
+      <div class="dstaff" id="dstaff" hidden>
+        <h3>タイトル</h3>
+        <div class="row"><input type="text" id="dtitle" placeholder="例：お魚屋さん裏のねずみ道" maxlength="60" style="flex:1"><button class="btn ghost" id="dtitlesave" style="flex:none">保存</button></div>
+        <h3>最初のコメント</h3>
+        <textarea id="dmaintext" placeholder="（言葉なし）"></textarea>
+        <div class="row" style="margin:10px 0 18px;justify-content:flex-end"><button class="btn ghost" id="dmainsave" style="flex:none">保存</button></div>
+        <h3>コメント</h3>
+        <div class="row"><input type="text" id="dspeaker" list="catlist" placeholder="名前" maxlength="30"></div>
+        <datalist id="catlist"></datalist>
+        <textarea id="dtalk" placeholder="コメント"></textarea>
+        <div class="row" style="margin:10px 0 0"><button class="btn primary wide" id="dtalkadd">重ねる</button></div>
+        <div class="row" style="margin:18px 0 0;justify-content:flex-end"><button class="link" id="dhide" style="color:#b3261e">このスポットを消す</button></div>
+      </div>
+      <div id="dlayers"></div>
+    </aside>
+  </div>
+</section>
+
+<div class="dlg mesheet" id="mesheet"><div class="box">
+  <label for="mename">名前</label>
+  <input type="text" id="mename" autocomplete="off" maxlength="30">
+  <label style="margin-top:14px">毛の色</label>
+  <div class="picker" id="mecoatpick"></div>
+  <label style="margin-top:14px">柄</label>
+  <div class="coatrow"><div class="picker" id="mepatpick"></div><svg class="preview" id="meprev" viewBox="0 0 84 54" aria-hidden="true"></svg></div>
+  <div class="row" style="margin-top:20px;justify-content:center"><button class="btn primary" id="mesave" style="flex:0 1 50%">保存</button></div>
+  <div class="row" style="margin-top:14px;justify-content:center"><button class="link" id="meclose">もどる</button></div>
+  <div class="row" style="justify-content:flex-end"><button class="link" id="mereset" style="color:#b3261e;font-size:12px;min-height:0;padding:4px 0">リセット</button></div>
+</div></div>
+<div class="dlg" id="dlg"><div class="box"><p id="dlgmsg"></p><div class="row"><button class="btn ghost" id="dlgno">やめる</button><button class="btn primary" id="dlgyes">はい</button></div></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" crossorigin="anonymous" defer></script>
+<!-- 近いピンをまとめる部品（読み込めなくても地図は出る） -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js" crossorigin="anonymous" defer onload="window.__leafletReady && window.__leafletReady()" onerror="window.__leafletReady && window.__leafletReady()"></script>
+<script>
+{
+/* ===== 設定：Supabaseのプロジェクトを作ったら、ここに2つ貼る ===== */
+// 記録の置き場所：URLの最初の部分で分ける（/app/ はこれまでの記録、/neko1206/ などは別の記録）
+const SPACE = (() => { const seg = location.pathname.split("/")[1] || ""; return seg && seg !== "app" && !/\./.test(seg) ? seg : ""; })();
+const LSP = SPACE ? SPACE + ":" : "";
+const CONFIG = {
+  url: "https://kakbilimnzgxvjnlfjrk.supabase.co",   // 例: "https://abcdefgh.supabase.co"
+  key: "sb_publishable_RFe9QRAtNywi42JG5txsGg_xlav9I5W",   // Project API keys の anon（または publishable）キー
+  bucket: "neko",
+  mapKey: "cb1_5kst_1_c96f5b07676ba0a971f9c141"   // CARTO の地図キー（https://carto.com/basemaps/apikey/ で無料取得）。空なら国土地理院の淡色地図
+};
+const SHARE = !!(CONFIG.url && CONFIG.key);
+const VERSION = "0.52";
+const HOME = [37.49227971796616, 140.98456393696253];   // 地図の初期位置
+
+const QUESTIONS = [
+  "何が見える？",
+  "地面はどんな感じ？",
+  "どんな音・匂いがする？",
+  "どんな記憶を思い出す？",
+  "ここでどんな過ごし方をしたい？"
+];
+const params = new URLSearchParams(location.search);
+document.getElementById("ver").textContent = "v" + VERSION;
+const STILL_SEC = Math.max(3, parseInt(params.get("t") || "60", 10) || 60);
+const STAFF = params.has("staff");
+let pendingParent = null;   // みんなの記録から「重ねる」ときの、重ねる先のスポット
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+if (STILL_SEC !== 60) { $("testbadge").textContent = "テストモード：" + STILL_SEC + "秒"; $("testbadge").style.display = "block"; }
+
+/* ---------- 保存（端末内 IndexedDB） ---------- */
+let dbp = null;
+function idb() {
+  if (!dbp) dbp = new Promise((res, rej) => {
+    const r = indexedDB.open("neko-aruki" + (SPACE ? "-" + SPACE : ""), 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("spots", { keyPath: "id" });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  return dbp;
+}
+async function tx(mode, fn) {
+  const d = await idb();
+  return new Promise((res, rej) => {
+    const t = d.transaction("spots", mode), s = t.objectStore("spots");
+    const out = fn(s); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error);
+  });
+}
+const putSpot = sp => tx("readwrite", s => s.put(sp));
+// 端末に保存できないとき（プライベートブラウズ等）の予備の置き場
+const memQueue = [];
+const plain = d => { const o = Object.assign({}, d); delete o.photoReady; delete o._t; return o; };
+// 記録を変えたら rev（版）を進める。送信が終わったとき、送信中に変更がなかったかを rev で確かめる
+async function persist(d) {
+  d.rev = (d.rev || 0) + 1;
+  try { await putSpot(plain(d)); return true; }
+  catch (e) { const i = memQueue.findIndex(x => x.id === d.id); if (i >= 0) memQueue[i] = d; else memQueue.push(d); return false; }
+}
+const delSpot = id => tx("readwrite", s => s.delete(id));
+// スタッフが「リセット」した時刻より前の記録は、画面に出さない（サーバーのデータは残る）
+let resetAt = (() => { try { return +(localStorage.getItem(LSP + "resetAt") || 0) || 0; } catch (e) { return 0; } })();
+// スタッフが「消す」を押した記録のid。画面には出さないが、Supabaseのデータは残る
+let hiddenIds = new Set((() => { try { return JSON.parse(localStorage.getItem(LSP + "hidden") || "[]"); } catch (e) { return []; } })());
+const isHidden = r => hiddenIds.has(r.id) || (r.parent_id && hiddenIds.has(r.parent_id));
+const visibleSpots = async () => (await allSpots()).filter(s => s.ts >= resetAt && !isHidden(s));
+async function purgeOld() {
+  // リセットより前・消された記録で、送信済みのものはスマホからも消す（未送信のものは送ってから消す）
+  let list = []; try { list = (await tx("readonly", st => st.getAll())) || []; } catch (e) { return; }
+  for (const s of list) if ((s.ts < resetAt || isHidden(s)) && s.synced) { try { await delSpot(s.id); } catch (e) {} }
+}
+// 記録を画面から消す（Supabaseには「消した」という行を1つ足すだけ）
+async function hideRecord(id) {
+  hiddenIds.add(id); ls.set("hidden", JSON.stringify([...hiddenIds]));
+  try {
+    await api("POST", "/rest/v1/spots", [{ id: "hide-" + id, device: STAFF ? "staff" : DEVICE, ts: Date.now(), kind: "hide", parent_id: id }], { Prefer: "resolution=merge-duplicates,return=minimal" });
+  } catch (e) {
+    // 送れなかったら覚えておき、電波が戻ったら送り直す
+    const q = JSON.parse(ls.get("hideQueue") || "[]"); if (!q.includes(id)) q.push(id); ls.set("hideQueue", JSON.stringify(q));
+    throw e;
+  }
+}
+async function flushHides() {
+  if (!SHARE) return;
+  let q = []; try { q = JSON.parse(ls.get("hideQueue") || "[]"); } catch (e) {}
+  for (const id of q.slice()) {
+    try {
+      await api("POST", "/rest/v1/spots", [{ id: "hide-" + id, device: STAFF ? "staff" : DEVICE, ts: Date.now(), kind: "hide", parent_id: id }], { Prefer: "resolution=merge-duplicates,return=minimal" });
+      q = q.filter(x => x !== id); ls.set("hideQueue", JSON.stringify(q));
+    } catch (e) { break; }
+  }
+}
+function applyHides(all) {
+  let changed = false;
+  for (const r of all) if (r.kind === "hide" && r.parent_id && !hiddenIds.has(r.parent_id)) { hiddenIds.add(r.parent_id); changed = true; }
+  if (changed) { ls.set("hidden", JSON.stringify([...hiddenIds])); purgeOld(); if (current === "list") renderList(); if (current === "walk") renderWalk(); }
+  return all.filter(r => r.kind !== "hide" && !isHidden(r));
+}
+const allSpots = async () => {
+  let list = [];
+  try { list = (await tx("readonly", s => s.getAll())) || []; } catch (e) {}
+  for (const m of memQueue) if (!list.some(x => x.id === m.id)) list.push(m);
+  return list.sort((a, b) => a.ts - b.ts);
+};
+const ls = { get(k){ try { return localStorage.getItem(LSP + k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(LSP + k, v); } catch(e){} } };
+
+/* ---------- 画面 ---------- */
+let current = "start";
+function show(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
+  current = id; window.scrollTo(0, 0);
+  const ver = document.getElementById("ver"); if (ver) ver.hidden = id !== "start";   // 版の番号は最初の画面だけ
+  // 位置情報は、写真を撮る画面と地図を見ている間だけ取る（電池のため）
+  if (!STAFF && (id === "camera" || id === "all" || id === "list")) startWatch(); else stopWatch();
+  if (id === "walk") renderWalk();
+  if (id === "list") renderList(true);
+  if (id === "all") openAll();
+  if (id !== "all") { const d = $("detail"); if (d && window.innerWidth < 900) d.hidden = true; }
+}
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2600); }
+function ask(msg, yes, no) {
+  return new Promise(res => {
+    $("dlgmsg").textContent = msg; $("dlg").classList.add("on");
+    $("dlgyes").textContent = yes || "はい"; $("dlgno").textContent = no || "やめる";
+    const done = v => { $("dlg").classList.remove("on"); $("dlgyes").onclick = $("dlgno").onclick = null; res(v); };
+    $("dlgyes").onclick = () => done(true); $("dlgno").onclick = () => done(false);
+  });
+}
+
+/* ---------- 猫の色と柄 ---------- */
+const COATS = [
+  { id: "cha", name: "茶", c: "#d4873f", d: "#a35f22" },
+  { id: "kuro", name: "黒", c: "#35322f", d: "#141312" },
+  { id: "shiro", name: "白", c: "#f3efe6", d: "#cdc6b8" },
+  { id: "gray", name: "グレー", c: "#8d9197", d: "#5d6168" },
+  { id: "cream", name: "クリーム", c: "#e8cf9c", d: "#c4a160" },
+  { id: "koge", name: "こげ茶", c: "#7b5537", d: "#4b3220" }
+];
+const PATS = [{ id: "muji", name: "無地" }, { id: "shima", name: "しま" }, { id: "buchi", name: "ぶち" }, { id: "mike", name: "三毛" }];
+let coat = ls.get("coat") || "cha", pat = ls.get("pat") || "shima";
+const coatOf = id => COATS.find(c => c.id === id) || { id: "", c: "#9a9d97", d: "#7e837e" };
+let patSeq = 0;
+// 色と柄から、SVGの塗り（模様）をつくる
+function paint(colorId, patId) {
+  const c = coatOf(colorId), id = "pt" + (++patSeq), light = ["shiro", "cream"].includes(c.id);
+  if (!colorId || patId === "muji" || !patId) return { defs: "", fill: c.c };
+  let body = "";
+  if (patId === "shima") body = `<pattern id="${id}" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="12" height="12" fill="${c.c}"/><rect width="4.5" height="12" fill="${c.d}"/></pattern>`;
+  else if (patId === "buchi") { const x = light ? "#35322f" : "#f3efe6"; body = `<pattern id="${id}" width="26" height="22" patternUnits="userSpaceOnUse"><rect width="26" height="22" fill="${c.c}"/><ellipse cx="7" cy="7" rx="6" ry="4.5" fill="${x}"/><ellipse cx="19" cy="16" rx="5.5" ry="4" fill="${x}"/></pattern>`; }
+  else if (patId === "mike") { const a = c.id === "cha" ? "#f3efe6" : "#d4873f", b = c.id === "kuro" ? "#f3efe6" : "#35322f"; body = `<pattern id="${id}" width="28" height="24" patternUnits="userSpaceOnUse"><rect width="28" height="24" fill="${c.c}"/><ellipse cx="8" cy="7" rx="6.5" ry="5" fill="${a}"/><ellipse cx="21" cy="17" rx="6" ry="4.5" fill="${b}"/><ellipse cx="22" cy="4" rx="3" ry="2.5" fill="${b}"/></pattern>`; }
+  return { defs: body, fill: `url(#${id})` };
+}
+function stone(x, y, rx, ry, colorId, patId) {
+  const p = paint(colorId, patId), white = coatOf(colorId).id === "shiro";
+  return { defs: p.defs, svg: `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="${p.fill}"${white || !colorId ? ' stroke="#bdb6a8" stroke-width="1"' : ""}/>`
+    + `<ellipse cx="${(x - rx * .25).toFixed(1)}" cy="${(y - ry * .35).toFixed(1)}" rx="${(rx * .5).toFixed(1)}" ry="${(ry * .28).toFixed(1)}" fill="#fff" opacity=".22"/>` };
+}
+function swatch(colorId, patId, size) {
+  const p = paint(colorId, patId), z = size || 16;
+  return `<span class="sw" style="width:${z}px;height:${z}px"><svg viewBox="0 0 16 16" style="width:${z}px;height:${z}px"><defs>${p.defs}</defs><circle cx="8" cy="8" r="7" fill="${p.fill}" stroke="rgba(0,0,0,.25)" stroke-width="1"/></svg></span>`;
+}
+// 色と柄の選択肢を描く（はじまりの画面と、歩く画面のメニューで使う）
+function drawPickers(ids, st, onChange) {
+  $(ids[0]).innerHTML = COATS.map(c => { const p = paint(c.id, "muji");
+    return `<button type="button" data-coat="${c.id}" aria-pressed="${c.id === st.coat}"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="${p.fill}" stroke="rgba(0,0,0,.2)"/></svg>${c.name}</button>`; }).join("");
+  $(ids[1]).innerHTML = PATS.map(t => { const p = paint(st.coat, t.id);
+    return `<button type="button" data-pat="${t.id}" aria-pressed="${t.id === st.pat}"><svg viewBox="0 0 40 40"><defs>${p.defs}</defs><circle cx="20" cy="20" r="17" fill="${p.fill}" stroke="rgba(0,0,0,.2)"/></svg>${t.name}</button>`; }).join("");
+  const sn = stone(42, 30, 34, 19, st.coat, st.pat);
+  $(ids[2]).innerHTML = `<defs>${sn.defs}</defs><ellipse cx="42" cy="48" rx="38" ry="4" fill="#d9d6cd"/>${sn.svg}`;
+  $(ids[0]).querySelectorAll("[data-coat]").forEach(b => b.onclick = () => { st.coat = b.dataset.coat; onChange(); });
+  $(ids[1]).querySelectorAll("[data-pat]").forEach(b => b.onclick = () => { st.pat = b.dataset.pat; onChange(); });
+}
+const startSt = { get coat() { return coat; }, set coat(v) { coat = v; }, get pat() { return pat; }, set pat(v) { pat = v; } };
+function renderPickers() { drawPickers(["coatpick", "patpick", "coatprev"], startSt, renderPickers); }
+renderPickers();
+
+/* ---------- はじまり ---------- */
+$("catname").value = ls.get("cat") || "";
+const checkName = () => { $("go").disabled = !$("catname").value.trim(); };
+$("catname").addEventListener("input", checkName); checkName();
+$("catname").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing && !$("go").disabled) $("go").click(); });
+$("go").onclick = () => {
+  const name = $("catname").value.trim();
+  if (!name) { $("catname").focus(); return; }
+  ls.set("cat", name); ls.set("coat", coat); ls.set("pat", pat);
+  if (!ls.get("start")) ls.set("start", String(Date.now()));
+  primePermissions();   // 最初に位置情報とマイクの許可をとっておく（位置は取り続けない・録音はしない）
+  show("walk");
+};
+
+/* ---------- 歩く ---------- */
+function hashOf(str) { let h = 2166136261; for (const ch of String(str)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+// 全員の記録を、時間の順に下から山のように積む（数が増えると全体が縮んで画面に収まる）
+function drawPile(items) {
+  const n = items.length, svg = $("cairn");
+  if (!n) { svg.setAttribute("viewBox", "0 0 300 200"); svg.innerHTML = '<ellipse cx="150" cy="190" rx="110" ry="7" fill="#d9d6cd"/>'; return; }
+  const base = Math.ceil((Math.sqrt(8 * n + 1) - 1) / 2);
+  let defs = "", body = "", i = 0, minX = 0, maxX = 0, minY = 0;
+  for (let r = 0; i < n; r++) {
+    const cnt = Math.min(base - r, n - i);
+    for (let k = 0; k < cnt; k++, i++) {
+      const it = items[i], h = hashOf(it.id);
+      const rx = 26 + (h % 7), ry = 15 + ((h >> 3) % 4);
+      const x = (k - (cnt - 1) / 2) * 56 + ((h >> 6) % 9 - 4), y = -r * 25 + ((h >> 9) % 5 - 2);
+      const st = stone(x, y, rx, ry, it.color, it.pattern);
+      defs += st.defs; body += st.svg;
+      minX = Math.min(minX, x - rx); maxX = Math.max(maxX, x + rx); minY = Math.min(minY, y - ry);
+    }
+  }
+  const gw = (maxX - minX) / 2 + 14;
+  let vx = minX - 16, vw = maxX - minX + 32, vy = minY - 12, vh = 30 - vy;
+  if (vw < 300) { vx -= (300 - vw) / 2; vw = 300; }   // 少ないうちは大きくしすぎない
+  if (vh < 200) { vy -= 200 - vh; vh = 200; }
+  svg.setAttribute("viewBox", `${vx.toFixed(1)} ${vy.toFixed(1)} ${vw.toFixed(1)} ${vh.toFixed(1)}`);
+  svg.innerHTML = `<defs>${defs}</defs><ellipse cx="${((minX + maxX) / 2).toFixed(1)}" cy="20" rx="${gw.toFixed(1)}" ry="7" fill="#d9d6cd"/>${body}`;
+}
+async function pileItems() {
+  const m = new Map();
+  for (const r of rows) if (!r.kind || r.kind === "walk" || r.kind === "revisit") m.set(r.id, { id: r.id, ts: r.ts, color: r.color, pattern: r.pattern });
+  let local = []; try { local = await visibleSpots(); } catch (e) {}
+  for (const x of local) m.set(x.id, { id: x.id, ts: x.ts, color: x.color || coat, pattern: x.pattern || pat });
+  return [...m.values()].sort((a, b) => a.ts - b.ts);
+}
+function drawMeStone() {
+  const sn = stone(30, 19, 26, 15, coat, pat);
+  $("mestonesvg").innerHTML = `<defs>${sn.defs}</defs><ellipse cx="30" cy="36" rx="27" ry="3" fill="#d9d6cd"/>${sn.svg}`;
+}
+async function renderWalk() {
+  drawMeStone();
+  drawPile(await pileItems());
+  $("count").textContent = "";
+  renderSyncLine();
+}
+
+/* ---------- じぶんの猫のメニュー（名前・色・柄・リセット） ---------- */
+const meSt = { coat, pat };
+function renderMePickers() { drawPickers(["mecoatpick", "mepatpick", "meprev"], meSt, renderMePickers); }
+$("mestone").onclick = () => {
+  meSt.coat = coat; meSt.pat = pat; $("mename").value = ls.get("cat") || "";
+  renderMePickers(); $("mesheet").classList.add("on");
+};
+$("meclose").onclick = () => $("mesheet").classList.remove("on");
+$("mesheet").onclick = e => { if (e.target === $("mesheet")) $("mesheet").classList.remove("on"); };
+$("mesave").onclick = async () => {
+  const name = $("mename").value.trim();
+  if (!name) { $("mename").focus(); return; }
+  const changed = name !== (ls.get("cat") || "") || meSt.coat !== coat || meSt.pat !== pat;
+  coat = meSt.coat; pat = meSt.pat;
+  ls.set("cat", name); ls.set("coat", coat); ls.set("pat", pat);
+  $("catname").value = name; renderPickers();
+  $("mesheet").classList.remove("on");
+  if (changed) { await restyleMine(); toast("変えました"); }
+  renderWalk();
+};
+// これまでの自分の記録も、新しい名前・色・柄にそろえる
+async function restyleMine() {
+  const patch = { cat: ls.get("cat"), color: coat, pattern: pat };
+  try { for (const m of await allSpots()) { Object.assign(m, patch); await putSpot(plain(m)); } } catch (e) {}
+  if (draft) Object.assign(draft, patch);
+  rows.forEach(r => { if (isMine(r)) Object.assign(r, patch); });
+  ls.set("restyle", "1"); await flushRestyle();
+}
+async function flushRestyle() {
+  if (!SHARE || !ls.get("restyle")) return;
+  try {
+    await api("PATCH", "/rest/v1/spots?device=eq." + encodeURIComponent(DEVICE) + "&kind=neq.hide", { cat: ls.get("cat"), color: coat, pattern: pat }, { Prefer: "return=minimal" });
+    ls.set("restyle", "");
+  } catch (e) {}
+}
+$("mereset").onclick = async () => {
+  $("mesheet").classList.remove("on");
+  if (await resetDevice()) { $("catname").value = ""; checkName(); show("start"); toast("リセットしました"); syncNow(); }
+};
+
+/* ---------- 撮影 ---------- */
+let draft = null;
+let nativeCam = false, retakeId = null, reopenId = null;
+// 撮り直した写真を、元の記録に差し替える（1分間・話す画面には進まない）
+async function applyRetake(id, src, w, h) {
+  const s = (await allSpots()).find(x => x.id === id); if (!s) { show("all"); return; }
+  const c = crop32(src, w, h);
+  s.raw = await plainBlob(c, c.width, c.height);
+  const p = await catPhotos(c, c.width, c.height); s.photo = p.photo; s.thumb = p.thumb;
+  s.photoVer = (s.photoVer || 0) + 1; s.synced = false;
+  await persist(s); reopenId = id; show("all"); toast("写真を撮り直しました"); syncNow();
+}
+$("crouch").onclick = () => {
+  pendingParent = null; retakeId = null;
+  if (nativeCam) { $("cam").value = ""; $("cam").click(); return; }   // 押した瞬間に開く（iPhoneはそうしないと開かない）
+  openCamera();
+};
+const newDraft = () => ({ id: DEVICE + "-" + Date.now(), done: false, synced: false, ts: Date.now(),
+  parent_id: pendingParent ? pendingParent.id : null, kind: pendingParent ? "revisit" : "walk", color: coat, pattern: pat, cat: ls.get("cat") || "", photo: null, raw: null, catview: false, audios: [], text: "", transcript: "", question: "", lat: null, lng: null, acc: null });
+// カメラが使えないとき：スマホ標準のカメラで撮って、あとから猫の目に加工
+$("cam").onchange = async () => {
+  const f = $("cam").files && $("cam").files[0]; if (!f) return;
+  if (retakeId) { const id = retakeId; retakeId = null; try { const img = await loadImage(f); await applyRetake(id, img, img.naturalWidth, img.naturalHeight); } catch (e) { toast("撮り直せませんでした"); } return; }
+  draft = newDraft();
+  try {
+    const img = await loadImage(f), c = crop32(img, img.naturalWidth, img.naturalHeight);
+    draft.raw = await plainBlob(c, c.width, c.height);
+    if (catMode) { const p = await catPhotos(c, c.width, c.height); draft.photo = p.photo; draft.thumb = p.thumb; draft.catview = true; }
+    else { draft.photo = draft.raw; draft.raw = null; draft.thumb = await thumbBlob(c, c.width, c.height); }
+  } catch (e) { try { draft.photo = await shrink(f, 1600); } catch (e2) { draft.photo = f; } }
+  locate(draft);
+  persist(draft);
+  startStill();
+};
+
+/* ---------- 猫の目カメラ（WebGL） ---------- */
+const catMode = true;
+// zm：拡大（中央を大きく写す）。sp は画面上の位置（周辺のぼかしは画面に対して決める）
+const VS = "attribute vec2 p;uniform float zm;varying vec2 uv;varying vec2 sp;void main(){sp=p*.5+.5;uv=p*.5/zm+.5;gl_Position=vec4(p,0.,1.);}";
+const FS = `precision mediump float;
+uniform sampler2D tex;uniform vec2 res;uniform float cat;uniform float zf;varying vec2 uv;varying vec2 sp;
+vec3 catColor(vec3 c){
+  vec3 d=vec3(dot(c,vec3(.625,.375,0.)),dot(c,vec3(.7,.3,0.)),dot(c,vec3(0.,.3,.7)));
+  float l=dot(d,vec3(.299,.587,.114));
+  d=mix(vec3(l),d,.8);
+  d=pow(max(d,0.),vec3(.78));
+  return mix(vec3(.5),d,.86);
+}
+void main(){
+  if(cat<.5){gl_FragColor=texture2D(tex,uv);return;}
+  vec2 q=sp-.5;
+  float per=smoothstep(.12,.75,length(q*vec2(res.x/res.y,1.)*vec2(.8,1.7)));
+  float r=.0035+.013*per;
+  vec2 k=vec2(r*res.y/res.x,r)/zf;
+  vec3 a=texture2D(tex,uv).rgb*2.;
+  for(int i=0;i<6;i++){float t=float(i)*1.0472;vec2 o=vec2(cos(t),sin(t));
+    a+=texture2D(tex,uv+o*k*.5).rgb;a+=texture2D(tex,uv+vec2(o.y,-o.x)*k).rgb*.8;}
+  a/=2.+6.+6.*.8;
+  vec3 c=catColor(a);
+  c*=1.-.28*per*per;
+  gl_FragColor=vec4(c,1.);
+}`;
+function makeRenderer(canvas, keep) {
+  // keep：描いた絵を残す（写真を書き出す側だけ。画面の映像は残さないほうが軽い）
+  const gl = canvas.getContext("webgl", { preserveDrawingBuffer: !!keep, premultipliedAlpha: false, antialias: false });
+  if (!gl) return null;
+  const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(w => gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  const uRes = gl.getUniformLocation(pr, "res"), uCat = gl.getUniformLocation(pr, "cat"), uZm = gl.getUniformLocation(pr, "zm"), uZf = gl.getUniformLocation(pr, "zf");
+  const draw = (src, w, h, isCat, zoom) => {
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    gl.viewport(0, 0, w, h);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src);
+    gl.uniform2f(uRes, w, h); gl.uniform1f(uCat, isCat ? 1 : 0); gl.uniform1f(uZm, zoom || 1); gl.uniform1f(uZf, zoom || 1);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  };
+  draw.gl = gl;
+  return draw;
+}
+const lost = r => !r || (r.gl && r.gl.isContextLost());
+const fit = (w, h, max) => { const k = Math.min(1, max / Math.max(w, h)); return [Math.round(w * k), Math.round(h * k)]; };
+let capCanvas = null, capRender = null;
+function renderBlob(src, w, h) {
+  const [W, H] = fit(w, h, 1600);
+  if (!capCanvas || lost(capRender)) { capCanvas = document.createElement("canvas"); try { capRender = makeRenderer(capCanvas, true); } catch (e) { capRender = null; } }
+  if (!capRender) return plainBlob(src, w, h);
+  capRender(src, W, H, true);
+  return new Promise((res, rej) => capCanvas.toBlob(b => b ? res(b) : rej(new Error("toBlob")), "image/jpeg", 0.88));
+}
+function plainBlob(src, w, h) {
+  const [W, H] = fit(w, h, 1600);
+  const c = document.createElement("canvas"); c.width = W; c.height = H; c.getContext("2d").drawImage(src, 0, 0, W, H);
+  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error("toBlob")), "image/jpeg", 0.88));
+}
+// 中央から3:2の横長を切り出す（最大 1600×1067）。z：拡大したぶん、さらに中央を切り出す
+function crop32(src, sw, sh, z) {
+  let w = sw, h = sw / 1.5;
+  if (h > sh) { h = sh; w = sh * 1.5; }
+  if (z > 1) { w /= z; h /= z; }
+  const [W, H] = fit(w, h, 1600);
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  c.getContext("2d").drawImage(src, (sw - w) / 2, (sh - h) / 2, w, h, 0, 0, W, H);
+  return c;
+}
+const loadImage = f => new Promise((res, rej) => { const i = new Image(), u = URL.createObjectURL(f); i.onload = () => { URL.revokeObjectURL(u); res(i); }; i.onerror = e => { URL.revokeObjectURL(u); rej(e); }; i.src = u; });
+function thumbBlob(src, w, h) {
+  const k = 360 / Math.max(w, h), c = document.createElement("canvas");
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  return new Promise(res => c.toBlob(b => res(b), "image/jpeg", 0.8));
+}
+// 猫の目の写真と、その小さな写真をつくる
+async function catPhotos(src, W, H) {
+  const photo = await renderBlob(src, W, H);
+  const thumb = (capRender && capCanvas) ? await thumbBlob(capCanvas, capCanvas.width, capCanvas.height) : await thumbBlob(src, W, H);
+  return { photo, thumb };
+}
+
+let camStream = null, camRender = null, camRAF = 0, shooting = false, camOpening = false, fbTimer = null;
+// 拡大：カメラ自体が拡大できる機種はそれを使い、足りない分は画像の中央を切り出して拡大する
+let camZoom = 1, hwZoom = null, digiZoom = 1;
+const ZOOM_MAX = 4;
+function setZoom(z) {
+  camZoom = Math.min(ZOOM_MAX, Math.max(1, z));
+  let hz = 1;
+  if (hwZoom) {
+    hz = Math.min(hwZoom.max, Math.max(hwZoom.min, camZoom * hwZoom.min));
+    const tr = camStream && camStream.getVideoTracks()[0];
+    try { tr && tr.applyConstraints({ advanced: [{ zoom: hz }] }).catch(() => {}); } catch (e) {}
+    hz = hz / hwZoom.min;
+  }
+  digiZoom = camZoom / hz;
+  const v = $("camvideo"); v.style.transform = `translate(-50%,-50%) scale(${digiZoom})`;   // 描画できない機種の映像
+  $("zoombar").querySelectorAll("[data-z]").forEach(b => b.setAttribute("aria-pressed", Math.abs(+b.dataset.z - camZoom) < .05));
+  $("zoomlabel").textContent = [1, 2, 3].some(k => Math.abs(k - camZoom) < .05) ? "" : camZoom.toFixed(1) + "×";
+}
+function camFailed() {
+  closeCamera(); nativeCam = true; show("walk");
+  toast("カメラを起動できませんでした。もう一度押すと、スマホのカメラで撮れます");
+}
+async function openCamera() {
+  if (camOpening) return;
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { nativeCam = true; $("cam").value = ""; $("cam").click(); return; }
+  camOpening = true;
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1440 } } });
+  } catch (e) { camOpening = false; camFailed(); return; }
+  camOpening = false;
+  hwZoom = null;
+  try { const cp = camStream.getVideoTracks()[0].getCapabilities && camStream.getVideoTracks()[0].getCapabilities(); if (cp && cp.zoom && cp.zoom.max > cp.zoom.min) hwZoom = { min: cp.zoom.min, max: cp.zoom.max }; } catch (e) {}
+  setZoom(1);
+  const v = $("camvideo"); v.srcObject = camStream;
+  try { await v.play(); } catch (e) {}
+  if (lost(camRender)) {
+    // 前回の描画が失われていたら、描画面ごと作り直す
+    const old = $("camcanvas"), nc = old.cloneNode(false); old.replaceWith(nc);
+    try { camRender = makeRenderer(nc); } catch (e) { camRender = null; }
+  }
+  shooting = false; $("shutter").disabled = false; $("camfallback").hidden = true;
+  $("camhint").textContent = retakeId ? "撮り直す写真を撮ってください" : "しゃがんで、低いところから";
+  clearTimeout(fbTimer); fbTimer = setTimeout(() => { if (current === "camera" && !v.videoWidth) $("camfallback").hidden = false; }, 4000);
+  show("camera");
+  let lastDraw = 0;
+  const loop = now => {
+    if (current !== "camera") return;
+    if (v.videoWidth && camRender && (!now || now - lastDraw > 30)) { lastDraw = now || 0; const [w, h] = fit(v.videoWidth, v.videoHeight, 720); camRender(v, w, h, catMode, digiZoom); }
+    camRAF = requestAnimationFrame(loop);
+  };
+  if (!camRender) v.style.opacity = 1;
+  loop();
+}
+function closeCamera() {
+  cancelAnimationFrame(camRAF); clearTimeout(fbTimer);
+  if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null;
+}
+$("camclose").onclick = () => { closeCamera(); pendingParent = null; const back = retakeId ? "all" : "walk"; retakeId = null; show(back); };
+$("zoombar").querySelectorAll("[data-z]").forEach(b => b.onclick = () => setZoom(+b.dataset.z));
+// 2本指で広げる・つまむと拡大・縮小
+let pinch = null;
+const tdist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+$("camera").addEventListener("touchstart", e => { if (e.touches.length === 2) { pinch = { d: tdist(e.touches), z: camZoom }; e.preventDefault(); } }, { passive: false });
+$("camera").addEventListener("touchmove", e => { if (pinch && e.touches.length === 2) { setZoom(pinch.z * tdist(e.touches) / pinch.d); e.preventDefault(); } }, { passive: false });
+$("camera").addEventListener("touchend", e => { if (e.touches.length < 2) pinch = null; });
+$("camfallback").onclick = () => { closeCamera(); nativeCam = true; show("walk"); $("cam").value = ""; $("cam").click(); };
+$("shutter").onclick = async () => {
+  const v = $("camvideo"); if (!v.videoWidth || shooting) return;
+  shooting = true; $("shutter").disabled = true;
+  if (retakeId) {
+    const id = retakeId; retakeId = null;
+    const snap = crop32(v, v.videoWidth, v.videoHeight, digiZoom);
+    closeCamera();
+    try { await applyRetake(id, snap, snap.width, snap.height); } catch (e) { toast("撮り直せませんでした"); show("all"); }
+    return;
+  }
+  draft = newDraft();
+  // その瞬間の映像を写し取ってから、加工は1分間の裏で進める
+  const snap = crop32(v, v.videoWidth, v.videoHeight, digiZoom), W = snap.width, H = snap.height;
+  const useCat = catMode && !!camRender, d = draft;
+  closeCamera();
+  locate(d);
+  d.photoReady = (async () => {
+    d.raw = await plainBlob(snap, W, H);
+    if (useCat) { const p = await catPhotos(snap, W, H); d.photo = p.photo; d.thumb = p.thumb; d.catview = true; }
+    else { d.photo = d.raw; d.raw = null; d.thumb = await thumbBlob(snap, W, H); }
+  })().catch(() => {});
+  d.photoReady.then(() => { if (!d.discarded) persist(d); });
+  startStill();
+};
+function shrink(file, max) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      c.toBlob(b => b ? res(b) : rej(new Error("toBlob")), "image/jpeg", 0.85);
+    };
+    img.onerror = rej; img.src = url;
+  });
+}
+let lastPos = null, watchId = null;
+function gpsMsg(t) { $("gpsline").textContent = t || ""; }
+function startWatch() {
+  if (!navigator.geolocation || watchId != null) return;
+  try {
+    watchId = navigator.geolocation.watchPosition(p => {
+      lastPos = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy), t: Date.now() };
+      gpsMsg(""); updateMe();
+    }, e => {
+      if (e.code === 1) { gpsMsg(GPS_OFF); stopWatch(); }
+    }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+  } catch (e) {}
+}
+function stopWatch() {
+  if (watchId != null) { try { navigator.geolocation.clearWatch(watchId); } catch (e) {} }
+  watchId = null;
+}
+const GPS_OFF = "位置情報がオフになっています。記録が地図に表示されません（スタッフに声をかけてください）";
+// 最初に一度だけ位置を取り、許可をもらっておく（取り続けはしない）
+function primeLocation() {
+  return new Promise(done => {
+    if (!navigator.geolocation) return done();
+    const t = setTimeout(done, 30000);
+    const fin = () => { clearTimeout(t); done(); };
+    try {
+      navigator.geolocation.getCurrentPosition(p => {
+        lastPos = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy), t: Date.now() };
+        gpsMsg(""); fin();
+      }, e => { if (e.code === 1) gpsMsg(GPS_OFF); fin(); }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 60000 });
+    } catch (e) { fin(); }
+  });
+}
+// 最初に、マイク（と iPhone では音声認識）の許可をもらっておく。録音はしない
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+async function primeMic() {
+  try {
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+      st.getTracks().forEach(t => t.stop());
+    }
+  } catch (e) { return; }
+  // iPhone は「音声認識」の許可が別にあるので、一瞬だけ聞き取りを始めてすぐ止める
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!IOS || !R) return;
+  try {
+    await new Promise(done => {
+      const r = new R(); let t = setTimeout(() => { try { r.abort(); } catch (e) {} done(); }, 8000);
+      r.onstart = () => { clearTimeout(t); try { r.abort(); } catch (e) {} done(); };
+      r.onerror = r.onend = () => { clearTimeout(t); done(); };
+      r.start();
+    });
+  } catch (e) {}
+}
+// 位置情報 → マイクの順に、許可のお願いを出す
+async function primePermissions() { await primeLocation(); await primeMic(); }
+function setPos(d, p) {
+  if (!p || d.discarded) return;
+  if (d.lat != null && d.acc != null && p.acc >= d.acc) return;   // より正確なときだけ上書き
+  d.lat = p.lat; d.lng = p.lng; d.acc = p.acc;
+  if (d.done) { d.synced = false; persist(d).then(syncNow); }   // 保存後に届いた位置も反映する
+}
+function locate(d) {
+  if (lastPos && Date.now() - lastPos.t < 60000) setPos(d, lastPos);
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(p => {
+    setPos(d, { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy) });
+  }, () => {}, { enableHighAccuracy: true, timeout: 30000, maximumAge: 15000 });
+}
+
+/* ---------- 1分間 ---------- */
+let wake = null, stillTimer = null, topicTimers = [], stillDone = false;
+// 問いは全部、1分間ずっと表示しておく
+function showTopics() {
+  $("topiclist").innerHTML = QUESTIONS.map(q => `<li>${esc(q)}</li>`).join("");
+  if (draft) draft.question = QUESTIONS.join("／");
+}
+$("skip").onclick = () => endStill();
+function minuteDone() {
+  $("skip").textContent = "次に進む"; $("skip").classList.add("ready");
+  try { navigator.vibrate && navigator.vibrate([180, 120, 180]); } catch (e) {}   // 音は鳴らさず、振動だけ
+}
+let stillURL = "";
+async function startStill() {
+  stillDone = false;
+  if (stillURL) { URL.revokeObjectURL(stillURL); stillURL = ""; }
+  $("stillbg").style.backgroundImage = ""; $("askimg").removeAttribute("src");
+  const d = draft;
+  Promise.resolve(d.photoReady).then(() => {
+    let url = "";
+    if (d.photo) url = stillURL = URL.createObjectURL(d.photo);
+    else if (d.parent_id && pendingParent && pendingParent.photo) url = pubURL(pendingParent.photo);   // 重ねるときは元のスポットの写真
+    if (!url) { $("askimg").hidden = true; return; }
+    $("askimg").hidden = false;
+    $("stillbg").style.backgroundImage = `url("${url}")`; $("askimg").src = url;
+  });
+  $("skip").textContent = "スキップ"; $("skip").classList.remove("ready");
+  show("still");
+  try { navigator.wakeLock.request("screen").then(w => { wake = w; }, () => {}); } catch (e) {}
+  showTopics();
+  const t0 = Date.now(), arc = $("ringarc");
+  clearInterval(stillTimer);
+  stillTimer = setInterval(() => {
+    const p = Math.min(1, (Date.now() - t0) / (STILL_SEC * 1000));
+    arc.setAttribute("stroke-dashoffset", (125.66 * (1 - p)).toFixed(2));
+    if (p >= 1) { clearInterval(stillTimer); minuteDone(); }
+  }, 250);
+}
+function endStill() {
+  if (stillDone || !draft) return; stillDone = true;
+  clearInterval(stillTimer); topicTimers.forEach(clearTimeout); topicTimers = [];
+  try { wake && wake.release(); } catch (e) {} wake = null;
+  resetAsk(); show("ask");
+}
+
+/* ---------- 問いと声 ---------- */
+
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const canRecord = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+let rec = null, chunks = [], recog = null, recording = false, finalText = "", recT0 = 0, recTimer = null, recDone = null, micBusy = false, recogFails = 0;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function resetAsk() {
+
+  $("words").value = ""; $("words").readOnly = false; baseText = "";
+  $("clips").innerHTML = "";
+  $("wordslabel").textContent = "直接入力することもできます";
+  finalText = "";
+  $("micwrap").hidden = !canRecord;
+  $("mictext").textContent = "ボタンを押して、スマホに話しかける";
+  $("mic").classList.remove("recording");
+}
+$("mic").onclick = async () => {
+  if (micBusy) return;
+  micBusy = true;
+  try { if (recording) await stopRec(); else await startRec(); } finally { micBusy = false; }
+};
+
+async function startRec() {
+  const d = draft; if (!d) return;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch (e) {
+    $("mictext").textContent = "マイクが使えませんでした。下に直接入力してください"; $("micwrap").hidden = false; return;
+  }
+  if (draft !== d) { stream.getTracks().forEach(t => t.stop()); return; }
+  const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/aac"].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
+  const myChunks = []; chunks = myChunks; finalText = "";
+  try { rec = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream); }
+  catch (e) { stream.getTracks().forEach(t => t.stop()); $("mictext").textContent = "録音できませんでした。下に直接入力してください"; return; }
+  const r = rec;
+  r.ondataavailable = e => e.data && e.data.size && myChunks.push(e.data);
+  recDone = new Promise(res => {
+    r.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(myChunks, { type: r.mimeType || type || "audio/webm" });
+      if (blob.size && !d.discarded) {
+        d.audios.push({ blob, type: blob.type });
+        persist(d);
+      }
+      res();
+    };
+  });
+  r.start(1000);
+  recording = true; recT0 = Date.now();
+  $("mic").classList.add("recording");
+  recTimer = setInterval(() => { $("mictext").textContent = `聞いています… ${Math.floor((Date.now() - recT0) / 1000)}秒（もう一度押すと止まります）`; }, 500);
+  $("mictext").textContent = "聞いています…（もう一度押すと止まります）";
+  startRecog();
+}
+let baseText = "";   // 話しはじめる前に入力欄にあった文字
+let lastInterim = "";   // まだ確定していない聞き取り（iPhoneは確定しないまま聞き取りが切れることがある）
+function keepInterim() { if (lastInterim.trim()) finalText += lastInterim.trim() + " "; lastInterim = ""; }
+function showSpeech(interim) {
+  const add = (finalText + (interim || "")).trim();
+  $("words").value = baseText + (baseText && add ? "\n" : "") + add;
+}
+function startRecog() {
+  if (!SR) return;
+  try {
+    recog = new SR(); recog.lang = "ja-JP"; recog.continuous = true; recog.interimResults = true; lastInterim = "";
+    baseText = $("words").value.trim();
+    $("words").readOnly = true;   // 話している間は、入力欄に文字が直接入っていく
+    recog.onresult = ev => {
+      let interim = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const r = ev.results[i];
+        if (r.isFinal) finalText += r[0].transcript + " "; else interim += r[0].transcript;
+      }
+      lastInterim = interim;
+      showSpeech(interim);
+    };
+    recog.onerror = e => { if (e && /not-allowed|service-not-allowed|audio-capture/.test(e.error)) recogFails = 99; else recogFails++; };
+    recog.onend = () => {
+      keepInterim();   // 確定しないまま切れた言葉も残す
+      // 何度も失敗するときは、文字起こしだけあきらめる（録音は続く）
+      if (recording && recogFails < 8) { try { recog.start(); } catch (e) {} }
+      else if (recogFails >= 8) $("words").readOnly = false;
+    };
+    recog.start();
+  } catch (e) { recog = null; }
+}
+// 録音を止めて、音声と文字起こしが確実に残るまで待つ
+let stopP = null;
+function stopRec() { if (!recording) return stopP || Promise.resolve(); stopP = doStopRec().finally(() => { stopP = null; }); return stopP; }
+async function doStopRec() {
+  if (!recording) return;
+  const d = draft;
+  recording = false; clearInterval(recTimer);
+  $("mic").classList.remove("recording");
+  $("mictext").textContent = "まとめています…";
+  try { rec && rec.state !== "inactive" && rec.stop(); } catch (e) {}
+  try { recog && recog.stop(); } catch (e) {}
+  await Promise.race([recDone || Promise.resolve(), sleep(4000)]);
+  await sleep(800);   // 文字起こしの最後の言葉を待つ
+  keepInterim();      // 最後まで確定しなかった言葉も残す
+  const t = finalText.trim();
+  if (draft === d) { showSpeech(""); $("words").readOnly = false; }   // 途中の文字を確定した文字に置きかえる
+  finalText = "";
+  if (t && d && !d.discarded) {
+    d.transcript = (d.transcript ? d.transcript + "\n" : "") + t;
+    if (draft === d) $("wordslabel").textContent = "話したこと（直してもOK）";
+    d.text = $("words").value.trim(); persist(d);
+  }
+  if (draft === d) $("mictext").textContent = "録音しました。押すと続けて話せます";
+}
+let saving = false;
+$("save").onclick = async () => {
+  if (saving || !draft) return;
+  saving = true; $("save").disabled = true;
+  try {
+    const d = draft;
+    if (recording || stopP) await stopRec();
+    while (micBusy) await sleep(100);
+    d.text = $("words").value.trim();
+    if (d.photoReady) { await Promise.race([d.photoReady, sleep(15000)]); delete d.photoReady; }
+    d.done = true;
+    await persist(d);
+    toast(d.parent_id ? "記録を重ねました" : "石をひとつ、積みました");
+    draft = null; pendingParent = null; show("walk"); syncNow();
+  } finally { saving = false; $("save").disabled = false; }
+};
+$("discard").onclick = async () => {
+  if (saving) return;
+  if (!(await ask("この場所は記録せずに戻りますか？"))) return;
+  if (saving) return;
+  const d = draft; if (!d) return;
+  d.discarded = true;
+  if (recording) await stopRec();
+  draft = null; pendingParent = null;
+  try { await delSpot(d.id); } catch (e) {}
+  const i = memQueue.findIndex(x => x.id === d.id); if (i >= 0) memQueue.splice(i, 1);
+  show("walk");
+};
+// 書いている途中の言葉も、こまめに端末に残す
+$("words").addEventListener("input", () => { if (draft) { draft.text = $("words").value.trim(); clearTimeout(draft._t); draft._t = setTimeout(() => draft && persist(draft), 800); } });
+
+/* ---------- 記録の一覧 ---------- */
+const urls = [];
+let mymap = null, mylayer = null, mytab = "map";
+function setMyTab(t) {
+  mytab = t;
+  $("mytabmap").setAttribute("aria-selected", t === "map"); $("mytablist").setAttribute("aria-selected", t === "list");
+  $("mymapview").hidden = t !== "map"; $("mylistview").hidden = t !== "list";
+  if (t === "map" && mymap) setTimeout(() => mymap.invalidateSize(), 50);
+}
+$("mytabmap").onclick = () => setMyTab("map");
+$("mytablist").onclick = () => setMyTab("list");
+// 背景の地図：CARTO の文字なし白地図（OpenStreetMap が元。世界中どこでも使える）。
+// キー（CONFIG.mapKey）が空のあいだは、国土地理院の淡色地図で代わりに表示する。右上のボタンで航空写真に切り替え
+const GSI = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>';
+const CARTO_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
+function addBase(m) {
+  const opt = { maxZoom: 20, maxNativeZoom: 18, attribution: GSI, crossOrigin: "anonymous" };
+  const pale = CONFIG.mapKey
+    ? L.tileLayer("https://basemaps.cartocdn.com/rastertiles/light_nolabels/{z}/{x}/{y}{r}.png?key=" + encodeURIComponent(CONFIG.mapKey), { maxZoom: 20, maxNativeZoom: 18, attribution: CARTO_ATTR, crossOrigin: "anonymous" }).addTo(m)
+    : L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", opt).addTo(m);
+  const photo = L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", opt);
+  const Ctl = L.Control.extend({ options: { position: "topright" }, onAdd() {
+    const b = L.DomUtil.create("button", "basebtn"); b.type = "button"; b.textContent = "写真";
+    L.DomEvent.disableClickPropagation(b);
+    b.onclick = () => { const toPhoto = m.hasLayer(pale); m.removeLayer(toPhoto ? pale : photo); (toPhoto ? photo : pale).addTo(m); b.textContent = toPhoto ? "地図" : "写真"; };
+    return b; } });
+  new Ctl().addTo(m);
+}
+function drawMyMap(items) {
+  if (!window.L) { $("mymapnote").textContent = "地図を読み込めませんでした。電波のよい場所で開き直してください"; return; }
+  if (!mymap) {
+    mymap = L.map("mymapbox").setView(HOME, 16);
+    addBase(mymap);
+    mylayer = L.layerGroup().addTo(mymap);
+  }
+  setTimeout(() => mymap.invalidateSize(), 80);
+  mylayer.clearLayers();
+  drawTrails(mylayer, items.map(x => Object.assign({}, x.s, { device: "me", color: x.s.color || coat })));
+  const pts = [];
+  items.forEach(({ s, img, aus, time }) => {
+    if (s.lat == null || s.lng == null) return;
+    const icon = L.divIcon({ className: "", iconSize: [52, 62], iconAnchor: [26, 61], popupAnchor: [0, -58], html: `<div class="pm" style="--c:${coatOf(s.color || coat).c}"><div class="ph"><span>${img ? `<img src="${img}" alt="">` : ""}</span></div></div>` });
+    const pop = `<div class="pop">${img ? `<img src="${img}" alt="">` : ""}<div class="c">${time}</div>
+      <div class="t">${esc(s.text || "")}</div></div>`;
+    L.marker([s.lat, s.lng], { icon }).bindPopup(pop, { maxWidth: 240 }).addTo(mylayer);
+    pts.push([s.lat, s.lng]);
+  });
+  if (pts.length) mymap.fitBounds(pts, { padding: [40, 40], maxZoom: 18 });
+  const noPos = items.filter(x => x.s.lat == null).length;
+  $("mymapnote").textContent = noPos ? `位置がとれなかった記録が${noPos}つあります（一覧で見られます）` : "";
+}
+let listSig = "";
+async function renderList(force) {
+  const box = $("cards");
+  if (!force && box.querySelector(".edit")) return;   // 文字を直している途中は描き直さない
+  let spots = []; try { spots = await visibleSpots(); } catch (e) {}
+  const sig = JSON.stringify(spots.map(s => [s.id, s.text, s.synced, s.photoVer || 0, s.lat]));
+  if (!force && sig === listSig && box.children.length) return;   // 変化がなければそのまま（地図の拡大も保つ）
+  listSig = sig;
+  urls.splice(0).forEach(u => URL.revokeObjectURL(u));
+  setMyTab(mytab);
+  const items = spots.map(s => {
+    const b = s.thumb || s.photo, img = b ? URL.createObjectURL(b) : ""; if (img) urls.push(img);
+    const aus = [];
+    const time = new Date(s.ts).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+    return { s, img, aus, time };
+  });
+  drawMyMap(items);
+  if (!spots.length) { box.innerHTML = '<p class="empty">まだ記録はありません</p>'; return; }
+  box.innerHTML = items.map(({ s, img, aus, time }, i) => {
+    return `<article class="card">${img ? `<img src="${img}" alt="">` : ""}<div class="body">
+      <div class="meta"><span>${i + 1}つめの石</span><span>${time}</span>${SHARE && !s.synced ? '<span class="tag">まだ送れていません</span>' : ""}</div>
+      <p class="t hand">${s.text ? esc(s.text) : '<span class="sub">（言葉なし）</span>'}</p>
+      <div class="acts"><span><button class="link" data-edit="${esc(s.id)}" style="padding-left:0">文字を直す</button>${s.photo ? `<button class="link" data-retake="${esc(s.id)}">写真を撮り直す</button>` : ""}</span><button class="link" data-del="${esc(s.id)}">消す</button></div></div></article>`;
+  }).join("");
+  box.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => {
+    const card = b.closest(".card"), sp = spots.find(x => x.id === b.dataset.edit); if (!sp || card.querySelector(".edit")) return;
+    const t = card.querySelector(".t");
+    const ed = document.createElement("div"); ed.className = "edit";
+    ed.innerHTML = `<textarea></textarea><div class="row"><button class="btn ghost">やめる</button><button class="btn primary">保存</button></div>`;
+    ed.querySelector("textarea").value = sp.text || "";
+    t.replaceWith(ed); ed.querySelector("textarea").focus();
+    ed.querySelector(".ghost").onclick = () => renderList(true);
+    ed.querySelector(".primary").onclick = async () => {
+      sp.text = ed.querySelector("textarea").value.trim(); sp.synced = false;
+      await persist(sp); toast("文字を直しました"); renderList(true); syncNow();
+    };
+  });
+  box.querySelectorAll("[data-retake]").forEach(b => b.onclick = () => {
+    retakeId = b.dataset.retake; pendingParent = null;
+    if (nativeCam) { $("cam").value = ""; $("cam").click(); return; }
+    openCamera();
+  });
+  box.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    if (await ask("この記録を消しますか？みんなの記録からも消えます。")) {
+      if (SHARE) { try { await hideRecord(b.dataset.del); } catch (e) { toast("電波が戻ったら、みんなの記録からも消えます"); } }
+      else { hiddenIds.add(b.dataset.del); ls.set("hidden", JSON.stringify([...hiddenIds])); }
+      await delSpot(b.dataset.del); renderList(true);
+    }
+  });
+}
+$("back").onclick = () => show("walk");
+
+/* ---------- 共有（Supabase） ---------- */
+function hdr(extra) {
+  const h = Object.assign({ apikey: CONFIG.key }, extra || {});
+  if (CONFIG.key.startsWith("eyJ")) h.Authorization = "Bearer " + CONFIG.key;
+  return h;
+}
+// 電波が悪いときに通信が固まり続けないよう、時間を区切る
+function tfetch(url, opt, ms) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 30000);
+  return fetch(url, Object.assign({}, opt, { signal: c.signal })).finally(() => clearTimeout(t));
+}
+async function api(method, path, body, extra) {
+  // 記録の置き場所ごとに、読み書きする記録を分ける
+  if (path.startsWith("/rest/v1/spots")) {
+    if (method === "GET") path += "&space=" + (SPACE ? "eq." + encodeURIComponent(SPACE) : "is.null");
+    if (method === "POST" && SPACE && Array.isArray(body)) body = body.map(x => Object.assign({}, x, { space: SPACE }));
+  }
+  const r = await tfetch(CONFIG.url + path, {
+    method, headers: hdr(Object.assign(body !== undefined ? { "Content-Type": "application/json" } : {}, extra || {})),
+    body: body !== undefined ? JSON.stringify(body) : undefined
+  });
+  if (!r.ok) { let b = ""; try { b = await r.text(); } catch (e) {} throw new Error(`${method} ${r.status} ${b.slice(0, 160)}`); }
+  const t = await r.text(); return t ? JSON.parse(t) : null;
+}
+async function upFile(path, blob) {
+  const r = await tfetch(`${CONFIG.url}/storage/v1/object/${CONFIG.bucket}/${path}`, {
+    method: "POST", headers: hdr({ "Content-Type": blob.type || "application/octet-stream", "x-upsert": "true" }), body: blob
+  }, 90000);
+  if (!r.ok) throw new Error("upload " + r.status);
+}
+const pubURL = p => p ? `${CONFIG.url}/storage/v1/object/public/${CONFIG.bucket}/${encodeURIComponent(p).replace(/'/g, "%27")}` : "";
+// 小さな写真（ピンと一覧用）。古い記録には無いので、読めなければ元の写真を使う
+const thumbURL = p => p ? pubURL(String(p).replace(/\.jpg$/i, "-t.jpg")) : "";
+const imgHTML = (p, cls) => p ? `<img${cls ? ` class="${cls}"` : ""} src="${thumbURL(p)}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${pubURL(p)}'">` : "";
+const clipsOf = s => s.audios || (s.audio ? [{ blob: s.audio, type: s.audioType || "" }] : []);
+const audioPaths = r => String(r.audio_path || "").split(",").filter(Boolean);
+const audioExt = t => /mp4|m4a/.test(t) ? "m4a" : /aac/.test(t) ? "aac" : /ogg/.test(t) ? "ogg" : "webm";
+
+let DEVICE = ls.get("device");   // リセットすると作り直す（前の人の記録を自分のものと見なさないため）
+if (!DEVICE) { DEVICE = Math.random().toString(36).slice(2, 10); ls.set("device", DEVICE); }
+
+let syncing = false, pending = 0, lastErr = false, lastErrMsg = "", oldDB = false;
+// 送信が終わった記録に印をつける。送信中に文字や写真が変わっていたら、印はつけず次の送信に回す
+async function markSynced(s, rev0, up) {
+  let fresh = null;
+  try { fresh = await tx("readonly", st => st.get(s.id)); } catch (e) {}
+  if (!fresh) { const m = memQueue.find(x => x.id === s.id); if (m) fresh = m; }
+  if (!fresh) return;   // 送信中に消された
+  fresh.up = Object.assign({}, fresh.up || {}, up);
+  if ((fresh.rev || 0) === rev0) fresh.synced = true;
+  try { await putSpot(plain(fresh)); const m = memQueue.findIndex(x => x.id === s.id); if (m >= 0) memQueue.splice(m, 1); }
+  catch (e) { const m = memQueue.findIndex(x => x.id === s.id); if (m >= 0) memQueue[m] = fresh; }
+}
+async function syncNow() {
+  if (!SHARE || syncing) return;
+  syncing = true; let sentAny = false;
+  try {
+    const spots = await allSpots();
+    const todo = spots.filter(s => !s.synced && s.done !== false);
+    pending = todo.length; lastErr = false; lastErrMsg = "";
+    for (const s of todo) {
+      try {
+        const rev0 = s.rev || 0, up = Object.assign({}, s.up || {});   // up：送り終えたファイルの記録
+        const v = s.photoVer ? "-v" + s.photoVer : "";   // 撮り直したら別の名前に（古い写真が残って見えないように）
+        const photoPath = s.photo ? `${s.id}${v}.jpg` : null;
+        if (photoPath && up.photo !== photoPath) {
+          await upFile(photoPath, s.photo);
+          if (s.thumb) await upFile(`${s.id}${v}-t.jpg`, s.thumb);
+          if (s.raw) await upFile(`${s.id}${v}-raw.jpg`, s.raw);
+          up.photo = photoPath;
+        }
+        const paths = [];
+        for (const [i, c] of clipsOf(s).entries()) {
+          const p = `${s.id}-${i + 1}.${audioExt(c.type || "")}`;
+          if (!(up.clips || []).includes(p)) { await upFile(p, c.blob); up.clips = (up.clips || []).concat(p); }
+          paths.push(p);
+        }
+        const audioPath = paths.length ? paths.join(",") : null;
+        const row = {
+          id: s.id, device: DEVICE, cat: s.cat, ts: s.ts, lat: s.lat, lng: s.lng, acc: s.acc,
+          question: s.question, text: s.text, photo_path: photoPath, audio_path: audioPath
+        };
+        if (!oldDB) Object.assign(row, { parent_id: s.parent_id || null, kind: s.kind || "walk", color: s.color || null, pattern: s.pattern || null });
+        try { await api("POST", "/rest/v1/spots", [row], { Prefer: "resolution=merge-duplicates,return=minimal" }); }
+        catch (e) {
+          // データベースに新しい項目がまだないときは、それを外して送る
+          if (!oldDB && /column|schema cache|PGRST204/i.test(String(e.message))) {
+            oldDB = true; delete row.parent_id; delete row.kind; delete row.color; delete row.pattern;
+            await api("POST", "/rest/v1/spots", [row], { Prefer: "resolution=merge-duplicates,return=minimal" });
+          } else throw e;
+        }
+        await markSynced(s, rev0, up);
+        pending--; sentAny = true;
+      } catch (e) { lastErr = true; lastErrMsg = e && e.name === "AbortError" ? "時間切れ" : String(e && e.message || e); break; }
+    }
+  } catch (e) { lastErr = true; }
+  syncing = false; renderSyncLine();
+  if (resetAt) purgeOld();
+  if (current === "list") renderList();   // 変化がなければ描き直さない（renderList側で判断）
+  if (current === "all" && sentAny) loadAll();   // 送れた記録の「まだ送れていません」を消す
+  flushHides(); flushRestyle();
+}
+function renderSyncLine() {
+  const el = $("syncline");
+  if (!SHARE) { el.textContent = ""; return; }
+  if (pending > 0) el.textContent = (lastErr ? `${pending}つ送信待ち（電波が戻ったら自動で送ります）` : `${pending}つ送信中…`) + (STAFF && lastErrMsg ? `［${lastErrMsg}］` : "");
+  else el.textContent = "";
+}
+window.addEventListener("online", syncNow);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    syncNow();
+    if (!STAFF && ["camera", "all", "list"].includes(current)) startWatch();
+    if (current === "still" && !stillDone) { try { navigator.wakeLock.request("screen").then(w => { wake = w; }, () => {}); } catch (e) {} }
+    return;
+  }
+  // 画面を離れたら、カメラと録音は止める（戻ったときに固まらないように）
+  if (current === "camera") { closeCamera(); show("walk"); }
+  if (recording) stopRec();
+  stopWatch();
+});
+setInterval(syncNow, 30000);
+
+/* ---------- みんなの記録 ---------- */
+let map = null, layer = null, pins = null, meMarker = null, rows = [], allTimer = null, tab = "map", lastSig = "", selCat = "", openId = null, openSig = "", fitKey = null;
+try { rows = (JSON.parse(ls.get("rows") || "[]") || []).filter(r => r.kind !== "reset" && r.kind !== "hide" && r.ts >= resetAt && !isHidden(r)); } catch (e) { rows = []; }
+function applyReset(all) {
+  const t = Math.max(0, ...all.filter(r => r.kind === "reset").map(r => +r.ts || 0));
+  if (t > resetAt) {
+    resetAt = t; ls.set("resetAt", String(t)); purgeOld();
+    if (current === "walk") renderWalk();
+    if (current === "list") renderList();
+    if (openId) { openId = null; if (window.innerWidth < 900) $("detail").hidden = true; }
+  }
+  return all.filter(r => r.kind !== "reset" && r.ts >= resetAt);
+}
+// 自分のスマホにある記録も、まだ送れていなくても「記録をみる」に出す（写真はスマホの中のものを使う）
+let localUrls = [];
+// 自分の記録＝このスマホの中に残っている記録（ほかの人の記録は直せない）
+let myIds = new Set();
+const isMine = r => !STAFF && !!r && r.device === DEVICE && r.kind !== "talk" && myIds.has(r.id);
+async function mergeLocal(server) {
+  if (STAFF) return server;
+  let mine = []; try { mine = (await visibleSpots()).filter(x => x.done !== false && !(draft && draft.id === x.id)); } catch (e) {}
+  myIds = new Set(mine.map(m => m.id));
+  localUrls.splice(0).forEach(u => URL.revokeObjectURL(u));
+  const out = server.map(r => Object.assign({}, r));
+  for (const m of mine) {
+    let r = out.find(x => x.id === m.id);
+    if (r && m.synced) continue;   // 送れているものはサーバーの内容をそのまま使う
+    if (!r) { r = { id: m.id, device: DEVICE, cat: m.cat, ts: m.ts, lat: m.lat, lng: m.lng, color: m.color, pattern: m.pattern, parent_id: m.parent_id || null, kind: m.kind || "walk", title: null, photo_path: null }; out.push(r); }
+    r.text = m.text || ""; r._unsent = !m.synced; r._ver = m.photoVer || 0;
+    const b = m.thumb || m.photo; if (b) { r._img = URL.createObjectURL(b); localUrls.push(r._img); }
+  }
+  return out.sort((a, b) => a.ts - b.ts);
+}
+// ピン・一覧・詳細の写真（スマホの中の写真があればそちらを使う）
+const rowImg = r => r._img ? `<img src="${r._img}" alt="">` : imgHTML(r.photo_path);
+const spotsOf = () => rows.filter(r => !r.parent_id);
+const layersOf = id => rows.filter(r => r.parent_id === id).sort((a, b) => a.ts - b.ts);
+const hhmm = ts => new Date(ts).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+function dist(a, b) {   // おおよその距離（m）
+  const k = Math.PI / 180, x = (b.lng - a.lng) * k * Math.cos((a.lat + b.lat) * k / 2), y = (b.lat - a.lat) * k;
+  return Math.sqrt(x * x + y * y) * 6371000;
+}
+function nearestSpot(maxM) {
+  if (!lastPos || Date.now() - lastPos.t > 120000) return null;
+  let best = null, bd = Infinity;
+  for (const r of spotsOf()) {
+    if (r.lat == null) continue;
+    const d = dist(lastPos, r); if (d < bd) { bd = d; best = r; }
+  }
+  return bd <= maxM ? best : null;
+}
+$("toall").onclick = () => show("all");
+$("back2").onclick = () => show("walk");
+// スタッフはみんなの記録だけを使う（歩く画面には戻らない）
+if (STAFF) { $("back2").hidden = true; $("resetall").hidden = false; document.body.classList.add("staffmode"); }
+$("resetall").onclick = async () => {
+  if (!(await ask("参加者とスタッフの画面から、これまでの記録をすべて消します（Supabaseのデータは残ります）。リセットしますか？", "リセットする"))) return;
+  const t = Date.now();
+  try {
+    await api("POST", "/rest/v1/spots", [{ id: "reset-" + t, device: "staff", ts: t, kind: "reset" }], { Prefer: "return=minimal" });
+  } catch (e) { toast("リセットできませんでした（追加のSQLを実行したか確認してください）"); return; }
+  resetAt = t; ls.set("resetAt", String(t)); rows = []; lastSig = ""; openId = null; $("photopop").hidden = true;
+  $("dbody").innerHTML = '<p class="dempty">地図のピンを押すと、ここに表示されます</p>'; $("dlayers").innerHTML = ""; $("dstaff").hidden = true;
+  drawAll(); await loadAll(); toast("リセットしました");
+};
+function setTab(t) {
+  tab = t;
+  $("tabmap").setAttribute("aria-selected", t === "map"); $("tablist").setAttribute("aria-selected", t === "list");
+  $("mapview").hidden = t !== "map"; $("listview").hidden = t !== "list";
+  if (t === "map" && map) setTimeout(() => map.invalidateSize(), 50);
+}
+$("tabmap").onclick = () => setTab("map");
+$("tablist").onclick = () => setTab("list");
+
+async function openAll() {
+  setTab(tab);
+  if (!SHARE) { $("allinfo").textContent = "共有の設定がまだです"; }
+  if (!map && window.L) {
+    map = L.map("mapbox", { zoomControl: true, attributionControl: true }).setView(HOME, 16);
+    addBase(map);
+    layer = L.layerGroup().addTo(map);
+    // 重なりそうなピンは1つにまとめて数を出す。押すと寄って広がる（いちばん寄っても重なるときは扇形に開く）
+    pins = L.markerClusterGroup ? L.markerClusterGroup({
+      maxClusterRadius: 46, showCoverageOnHover: false, spiderfyOnMaxZoom: true, zoomToBoundsOnClick: true, spiderfyDistanceMultiplier: 2.2,
+      iconCreateFunction: c => {
+        const ms = c.getAllChildMarkers().map(m => m.options.row).filter(Boolean);
+        const top = Object.assign({}, ms.find(r => r.id === openId) || ms.find(r => r.title) || ms.slice().sort((a, b) => b.ts - a.ts)[0] || {});
+        top._sel = ms.some(r => r.id === openId);
+        return L.divIcon({ className: "", iconSize: [52, 62], iconAnchor: [26, 61], html: pinHTML(top, ms.length, true) });
+      }
+    }).addTo(map) : layer;
+  }
+  setTimeout(() => map && map.invalidateSize(), 80);
+  lastSig = ""; drawAll();
+  await loadAll();
+  clearInterval(allTimer);
+  allTimer = setInterval(() => { if (current === "all") loadAll(); else clearInterval(allTimer); }, 20000);
+}
+let prefetched = new Set();
+function prefetchPhotos() {
+  // 圏外でも見られるよう、写真を先に読み込んでおく（元の大きな写真は、みんなの記録を開いているときだけ）
+  const want = [];
+  for (const r of rows) if (r.photo_path) { want.push(thumbURL(r.photo_path)); if (current === "all" && !r.parent_id) want.push(pubURL(r.photo_path)); }
+  for (const u of want) if (!prefetched.has(u)) { prefetched.add(u); fetch(u, { mode: "cors" }).catch(() => prefetched.delete(u)); }
+}
+async function pullTextEdits(list) {
+  let mine = []; try { mine = (await tx("readonly", st => st.getAll())) || []; } catch (e) { return; }
+  for (const m of mine) {
+    if (!m.synced || (draft && draft.id === m.id)) continue;
+    const r = list.find(x => x.id === m.id);
+    if (r && (r.text || "") !== (m.text || "")) { m.text = r.text || ""; try { await putSpot(plain(m)); } catch (e) {} }
+  }
+}
+let loadSeq = 0, loadApplied = 0, serverRows = rows;
+async function loadAll() {
+  if (!SHARE) { rows = await mergeLocal([]); lastSig = ""; drawAll(); reopen(); return; }
+  let offline = false;
+  const seq = ++loadSeq;
+  try {
+    const raw = await api("GET", "/rest/v1/spots?select=*&order=ts.asc") || [];
+    if (seq < loadApplied) return;   // あとから始めた読み込みがもう反映されている
+    loadApplied = seq;
+    applyHides(raw);   // 消された記録を覚える
+    rows = applyReset(raw).filter(r => r.kind !== "hide" && !isHidden(r));
+    ls.set("rows", JSON.stringify(rows));
+    serverRows = rows;
+    if (!STAFF) pullTextEdits(rows);
+    // 圏外でも見られるよう、スポットの写真を先に読み込んでおく
+    prefetchPhotos();
+  } catch (e) { offline = true; }
+  if (seq >= loadApplied) rows = await mergeLocal(serverRows.filter(r => !isHidden(r)));
+  $("allinfo").textContent = offline ? "電波がないため、前に読み込んだ記録を表示しています" : "";
+  // 再生中の音声や開いている詳細を閉じないよう、変化があったときだけ描き直す
+  const sig = JSON.stringify(rows.map(r => [r.id, r.text, r.photo_path, r.audio_path, r.lat, r.lng, r.cat, r.title, r.parent_id, r.color, r.pattern, r._unsent, r._ver]));
+  if (sig === lastSig) { reopen(); return; }
+  lastSig = sig;
+  drawAll();
+  if (current === "walk") renderWalk();
+  reopen();
+}
+// 写真を撮り直して戻ってきたら、その記録を開き直す
+function reopen() {
+  if (!reopenId || current !== "all") return;
+  const id = reopenId; reopenId = null;
+  const r = rows.find(x => x.id === id); if (r) openDetail(r.parent_id || r.id);
+}
+// 猫の名前から、その猫の色と柄を探す（コメントの名前にも使う）
+function styleOf(name) { const r = rows.slice().reverse().find(x => x.cat === name && x.color); return r ? [r.color, r.pattern] : [null, null]; }
+const swOf = name => { const [c, p] = styleOf(name); return c ? swatch(c, p, 14) : ""; };
+function drawChips() {
+  const cats = [...new Set(spotsOf().map(r => r.cat).filter(Boolean))];
+  if (selCat && !cats.includes(selCat)) selCat = "";
+  $("catchips").innerHTML = [`<button data-cat="" aria-pressed="${!selCat}">すべて</button>`]
+    .concat(cats.map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === selCat}">${swOf(c)}${esc(c)}</button>`)).join("");
+  $("catchips").querySelectorAll("button").forEach(b => b.onclick = () => { selCat = b.dataset.cat; fitKey = null; drawAll(); });
+  $("catlist").innerHTML = [...new Set(rows.map(r => r.cat).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join("");
+}
+function stones(id) { return 1 + layersOf(id).length; }
+// 足跡：同じ猫（同じスマホ）が記録した場所を、時間の順に控えめな点線でつなぐ
+function drawTrails(target, list) {
+  const by = new Map();
+  for (const r of list) {
+    if (r.lat == null || r.lng == null || r.kind === "talk") continue;
+    const k = r.device || r.cat || "?";
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(r);
+  }
+  for (const arr of by.values()) {
+    if (arr.length < 2) continue;
+    arr.sort((a, b) => a.ts - b.ts);
+    const col = coatOf(arr[arr.length - 1].color).d;
+    L.polyline(arr.map(r => [r.lat, r.lng]), { color: col, weight: 3, opacity: .45, dashArray: "1 8", lineCap: "round", interactive: false }).addTo(target);
+  }
+}
+function drawAll() {
+  drawChips();
+  const sp = spotsOf(), shown = sp.filter(r => !selCat || r.cat === selCat);
+  if (map && layer) {
+    layer.clearLayers(); if (pins !== layer) pins.clearLayers(); meMarker = null;
+    drawTrails(layer, rows.filter(r => !selCat || r.cat === selCat));
+    const pts = [];
+    shown.filter(r => r.lat != null && r.lng != null).forEach(r => {
+      const icon = L.divIcon({ className: "", iconSize: [52, 62], iconAnchor: [26, 61], html: pinHTML(r, stones(r.id), false) });
+      L.marker([r.lat, r.lng], { icon, row: r, zIndexOffset: r.id === openId ? 3000 : r.title ? 1000 : 0 }).on("click", () => openDetail(r.id)).addTo(pins);
+      pts.push([r.lat, r.lng]);
+    });
+    updateMe();
+    const key = selCat + "|" + pts.length;
+    if (pts.length && fitKey !== key) { map.fitBounds(pts, { padding: [40, 40], maxZoom: 18 }); fitKey = key; }
+  }
+  const box = $("allcards");
+  if (!shown.length) box.innerHTML = '<p class="empty">まだスポットはありません</p>';
+  else box.innerHTML = shown.slice().sort((a, b) => (b.title ? 1 : 0) - (a.title ? 1 : 0) || b.ts - a.ts).map(r => {
+    const n = stones(r.id);
+    return `<article class="card" data-open="${esc(r.id)}">${rowImg(r)}<div class="body">
+      <div class="meta"><span style="font-size:16px;color:var(--ink)">${swOf(r.cat)}${esc(r.cat || "")}</span><span>${hhmm(r.ts)}</span>${[...new Set(layersOf(r.id).map(l => l.cat).filter(Boolean))].map(c => `<span class="tag">${esc(c)}</span>`).join("")}</div>
+      ${r.title ? `<p class="ttl"><span class="ttlbadge">${esc(r.title)}</span></p>` : ""}
+      <p class="t">${r.text ? esc(r.text) : '<span class="sub">（言葉なし）</span>'}</p>
+    </div></article>`;
+  }).join("");
+  box.querySelectorAll("[data-open]").forEach(c => c.onclick = () => openDetail(c.dataset.open));
+  if (openId) renderDetail();
+}
+// 選んでいるピンだけ描き直す（まとまったピンや広げたピンはそのまま）
+function markSelected() {
+  if (!map || !pins) return;
+  pins.eachLayer(m => {
+    const r = m.options && m.options.row; if (!r) return;
+    m.setIcon(L.divIcon({ className: "", iconSize: [52, 62], iconAnchor: [26, 61], html: pinHTML(r, stones(r.id), false) }));
+    m.setZIndexOffset(r.id === openId ? 3000 : r.title ? 1000 : 0);
+  });
+  if (pins.refreshClusters) pins.refreshClusters();
+}
+// 地図のピン（まとめたピンは後ろにもう1枚重ねて、まとめた数を出す）
+function pinHTML(r, n, group) {
+  const sel = openId && (group ? r._sel : r.id === openId);
+  return `<div class="pm${r.title ? " titled" : ""}${group ? " grp" : ""}${sel ? " sel" : ""}"${r.color ? ` style="--c:${coatOf(r.color).c}"` : ""}>${group ? '<div class="ph back"></div>' : ""}<div class="ph"><span>${rowImg(r)}</span></div>${n > 1 ? `<b>${n}</b>` : ""}</div>`;
+}
+function updateMe() {
+  if (!map || !layer || !lastPos) return;
+  if (!meMarker) meMarker = L.marker([lastPos.lat, lastPos.lng], { icon: L.divIcon({ className: "", iconSize: [16, 16], iconAnchor: [8, 8], html: '<div class="me"></div>' }), interactive: false, zIndexOffset: 2000 }).addTo(layer);
+  else meMarker.setLatLng([lastPos.lat, lastPos.lng]);
+}
+
+/* ---------- スポットの詳細（重なった記録） ---------- */
+function audiosHTML(r) { return ""; }   // 音声は保存するが、画面では再生しない
+const KIND = { talk: "コメント", revisit: "重ね", walk: "記録" };
+function layerHTML(r) {
+  const mine = isMine(r);
+  return `<div class="layer" data-lid="${esc(r.id)}">
+    <div class="lmeta"><b>${swOf(r.cat)}${esc(r.cat || "")}</b>${r._unsent ? '<span class="tag">まだ送れていません</span>' : ""}
+      ${STAFF ? `<button class="link" data-deltalk="${esc(r.id)}" style="padding:0 0 0 8px;min-height:0">消す</button>` : ""}</div>
+    ${rowImg(r)}
+    ${r.text ? `<p class="t">${esc(r.text)}</p>` : (mine ? '<p class="t sub">（言葉なし）</p>' : "")}
+    ${mine ? myActs(r) : ""}
+    ${audiosHTML(r)}
+  </div>`;
+}
+// 自分の記録だけに出す操作
+const ICON = {
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>',
+  cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>'
+};
+const myActs = r => `<div class="myacts"><span><button class="ibtn" data-myedit="${esc(r.id)}" aria-label="文字を直す">${ICON.edit}</button>${!r.parent_id && (r.photo_path || r._img) ? `<button class="ibtn" data-myretake="${esc(r.id)}" aria-label="写真を撮り直す">${ICON.cam}</button>` : ""}</span><button class="ibtn" data-mydel="${esc(r.id)}" aria-label="消す">${ICON.del}</button></div>`;
+function openDetail(id) {
+  openId = id; openSig = ""; markSelected();   // 選んだピンを目立たせる
+  $("detail").hidden = false;
+  if (window.innerWidth < 900) $("detail").scrollTop = 0;
+  renderDetail(true);
+  showPhotoPop();
+}
+// スタッフの広い画面：選んだスポットの写真を、左側に大きく出す
+function showPhotoPop() {
+  const sp = rows.find(r => r.id === openId);
+  if (!STAFF || window.innerWidth < 900 || !sp || !sp.photo_path) { $("photopop").hidden = true; return; }
+  $("photopopimg").src = pubURL(sp.photo_path); $("photopop").hidden = false;
+}
+$("photopopclose").onclick = () => {
+  $("photopop").hidden = true;
+  // 写真を閉じたら、選んでいるピンが見えるように地図を動かす
+  const sp = rows.find(r => r.id === openId);
+  if (map && sp && sp.lat != null) { try { map.panInside([sp.lat, sp.lng], { padding: [60, 80] }); } catch (e) {} }
+};
+function renderDetail(force) {
+  const sp = rows.find(r => r.id === openId);
+  if (!sp) { $("dbody").innerHTML = '<p class="dempty">地図のピンを押すと、ここに表示されます</p>'; $("dlayers").innerHTML = ""; $("dstaff").hidden = true; $("drevisit").hidden = true; return; }
+  const ls_ = layersOf(sp.id);
+  const sig = JSON.stringify([sp, ls_]);
+  if (!force && (sig === openSig || $("detail").querySelector(".edit"))) return;   // 文字を直している途中は描き直さない   // 変化がなければ描き直さない（再生を止めない）
+  openSig = sig;
+  $("dbody").innerHTML = `
+    ${sp.title ? `<p class="dtitle"><span class="ttlbadge">${esc(sp.title)}</span></p>` : ""}
+    ${sp._img ? `<img class="dphoto" src="${sp._img}" alt="">` : sp.photo_path ? `<img class="dphoto" src="${pubURL(sp.photo_path)}" alt="">` : ""}
+    ${STAFF && sp.photo_path ? `<button class="dthumb" id="dthumb" aria-label="写真を大きく見る">${imgHTML(sp.photo_path)}</button>` : ""}
+    <div class="dmeta"><b>${swOf(sp.cat)}${esc(sp.cat || "")}</b><span>${hhmm(sp.ts)}</span>${sp._unsent ? '<span class="tag">まだ送れていません</span>' : ""}</div>
+    ${STAFF ? "" : sp.text ? `<p class="dtext">${esc(sp.text)}</p>` : isMine(sp) ? '<p class="dtext sub">（言葉なし）</p>' : ""}
+    ${isMine(sp) ? myActs(sp) : ""}
+    ${audiosHTML(sp)}`;
+  if ($("dthumb")) $("dthumb").onclick = () => { showPhotoPop(true); };
+  $("detail").querySelectorAll("[data-myedit]").forEach(b => b.onclick = () => editMine(b.dataset.myedit, b));
+  $("detail").querySelectorAll("[data-myretake]").forEach(b => b.onclick = () => {
+    retakeId = b.dataset.myretake; pendingParent = null;
+    if (nativeCam) { $("cam").value = ""; $("cam").click(); return; }
+    openCamera();
+  });
+  $("detail").querySelectorAll("[data-mydel]").forEach(b => b.onclick = () => delMine(b.dataset.mydel));
+  $("dlayers").innerHTML = ls_.length ? `<div class="layers">${ls_.map(layerHTML).join("")}</div>` : "";
+  $("dlayers").querySelectorAll("[data-myedit]").forEach(b => b.onclick = () => editMine(b.dataset.myedit, b));
+  $("dlayers").querySelectorAll("[data-mydel]").forEach(b => b.onclick = () => delMine(b.dataset.mydel));
+  $("dlayers").querySelectorAll("[data-deltalk]").forEach(b => b.onclick = async () => {
+    if (!(await ask("これを画面から消しますか？（Supabaseのデータは残ります）", "消す"))) return;
+    try { await hideRecord(b.dataset.deltalk); } catch (e) { toast("電波が戻ったら、全員の画面からも消えます"); }
+    rows = rows.filter(r => !isHidden(r)); lastSig = ""; drawAll(); renderDetail(true); await loadAll();
+  });
+  $("dstaff").hidden = !STAFF;
+  if (STAFF) {
+    if (document.activeElement !== $("dtitle")) $("dtitle").value = sp.title || "";
+    if (document.activeElement !== $("dmaintext")) $("dmaintext").value = sp.text || "";
+  }
+  $("drevisit").hidden = STAFF || !SHARE;   // 参加者はいつでも重ねられる
+}
+// 自分の記録の文字を直す（スマホの記録を直して送り直す）
+function editMine(id, btn) {
+  const r = rows.find(x => x.id === id); if (!r || $("detail").querySelector(".edit")) return;
+  const box = btn.closest(".layer") || $("dbody");
+  const t = box.querySelector(".dtext, .t");
+  const ed = document.createElement("div"); ed.className = "edit";
+  ed.innerHTML = `<textarea></textarea><div class="row" style="justify-content:center"><button class="btn primary" style="flex:0 1 50%">保存</button></div><div class="row" style="justify-content:center;margin-top:6px"><button class="link back">もどる</button></div>`;
+  ed.querySelector("textarea").value = r.text || "";
+  if (t) t.replaceWith(ed); else btn.closest(".myacts").before(ed);
+  ed.querySelector("textarea").focus();
+  ed.querySelector(".back").onclick = () => { ed.remove(); renderDetail(true); };
+  ed.querySelector(".primary").onclick = async () => {
+    const text = ed.querySelector("textarea").value.trim();
+    const m = (await allSpots()).find(x => x.id === id);
+    if (m) { m.text = text; m.synced = false; await persist(m); syncNow(); }
+    else if (SHARE && !(await patchSpot(id, { text: text || null }))) return;
+    r.text = text; ed.remove(); toast("文字を直しました");
+    lastSig = ""; drawAll(); renderDetail(true); loadAll();
+  };
+}
+async function delMine(id) {
+  if (!(await ask("この記録を消しますか？みんなの画面からも消えます。", "消す"))) return;
+  if (SHARE) { try { await hideRecord(id); } catch (e) { toast("電波が戻ったら、みんなの画面からも消えます"); } }
+  else { hiddenIds.add(id); ls.set("hidden", JSON.stringify([...hiddenIds])); }
+  try { await delSpot(id); } catch (e) {}
+  if (openId === id) { openId = null; $("detail").hidden = true; }
+  rows = rows.filter(r => !isHidden(r)); lastSig = ""; drawAll(); renderDetail(true); renderWalk(); loadAll();
+}
+$("dclose").onclick = () => { $("detail").hidden = true; openId = null; $("photopop").hidden = true; markSelected(); };
+async function patchSpot(id, data) {
+  try { await api("PATCH", "/rest/v1/spots?id=eq." + encodeURIComponent(id), data, { Prefer: "return=minimal" }); return true; }
+  catch (e) { toast("保存できませんでした（追加のSQLを実行したか確認してください）"); return false; }
+}
+// 最初のコメント（参加者が書いた言葉）をスタッフが直す
+$("dmainsave").onclick = async () => {
+  const sp = rows.find(r => r.id === openId); if (!sp) return;
+  if (await patchSpot(sp.id, { text: $("dmaintext").value.trim() || null })) { toast("コメントを保存しました"); lastSig = ""; await loadAll(); renderDetail(true); }
+};
+$("dtitlesave").onclick = async () => {
+  const sp = rows.find(r => r.id === openId); if (!sp) return;
+  if (await patchSpot(sp.id, { title: $("dtitle").value.trim() || null })) { toast("タイトルを保存しました"); lastSig = ""; await loadAll(); renderDetail(true); }
+};
+$("dhide").onclick = async () => {
+  const sp = rows.find(r => r.id === openId); if (!sp) return;
+  if (!(await ask("このスポットを画面から消しますか？重なったコメントや記録も一緒に消えます（Supabaseのデータは残ります）。", "消す"))) return;
+  try { await hideRecord(sp.id); } catch (e) { toast("電波が戻ったら、全員の画面からも消えます"); }
+  openId = null; $("photopop").hidden = true;
+  $("dbody").innerHTML = '<p class="dempty">地図のピンを押すと、ここに表示されます</p>'; $("dlayers").innerHTML = ""; $("dstaff").hidden = true;
+  if (window.innerWidth < 900) $("detail").hidden = true;
+  rows = rows.filter(r => !isHidden(r)); lastSig = ""; drawAll(); toast("消しました"); await loadAll();
+};
+let talking = false;
+$("dtalkadd").onclick = async () => {
+  const sp = rows.find(r => r.id === openId); if (!sp || talking) return;
+  const who = $("dspeaker").value.trim(), text = $("dtalk").value.trim();
+  if (!text) { $("dtalk").focus(); return; }
+  talking = true; $("dtalkadd").disabled = true;
+  try {
+    await api("POST", "/rest/v1/spots", [{ id: "talk-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6), device: "staff",
+      cat: who || "だれか", ts: Date.now(), text, parent_id: sp.id, kind: "talk" }], { Prefer: "return=minimal" });
+    $("dtalk").value = ""; toast("コメントを重ねました");
+    lastSig = ""; await loadAll(); renderDetail(true);
+  } catch (e) { toast("重ねられませんでした（追加のSQLを実行したか確認してください）"); }
+  finally { talking = false; $("dtalkadd").disabled = false; }
+};
+// 重ねるときは写真を撮らず、そのまま1分間へ（画面にはそのスポットの写真を出す）
+$("drevisit").onclick = () => {
+  const sp = rows.find(r => r.id === openId); if (!sp) return;
+  pendingParent = { id: sp.id, cat: sp.cat, photo: sp.photo_path || null };
+  $("detail").hidden = true; openId = null;
+  draft = newDraft();
+  locate(draft); persist(draft);
+  startStill();
+};
+// みんなの記録を裏で読み込んでおく（圏外でも見られるように）
+setInterval(() => { if (current !== "all" && !document.hidden && !STAFF) loadAll(); }, 60000);
+
+/* ---------- 起動 ---------- */
+window.__leafletReady = () => { if (current === "all") openAll(); if (current === "list") renderList(true); };
+// LINEなどのアプリ内ブラウザでは注意を出す
+if (/Line\/|FBAN|FBAV|Instagram|MicroMessenger|Twitter/i.test(navigator.userAgent)) $("inapp").hidden = false;
+
+// Androidの「戻る」でアプリから出てしまわないように
+try {
+  history.replaceState({ neko: 0 }, ""); history.pushState({ neko: 1 }, "");
+  window.addEventListener("popstate", () => {
+    history.pushState({ neko: 1 }, "");
+    if (current === "camera") { closeCamera(); show("walk"); }
+    else if (current === "list" || (current === "all" && !STAFF)) show("walk");
+    // 1分間・話す画面・はじまり・歩く画面では何もしない
+  });
+} catch (e) {}
+// 記録の途中で再読み込み・閉じようとしたら確認する
+window.addEventListener("beforeunload", e => { if (draft || recording) { e.preventDefault(); e.returnValue = ""; } });
+
+// 前回、途中で閉じてしまった記録を救出する
+async function recover() {
+  let list = []; try { list = (await tx("readonly", s => s.getAll())) || []; } catch (e) { return; }
+  for (const s of list) {
+    if (s.done !== false) continue;
+    if (!s.photo && !(s.audios && s.audios.length) && !s.text) { try { await delSpot(s.id); } catch (e) {} continue; }
+    s.done = true; s.recovered = true;
+    try { await putSpot(s); } catch (e) {}
+  }
+}
+
+// スタッフ用：貸し出し端末を次の人のためにリセット（?reset）
+async function resetDevice() {
+  const spots = await allSpots();
+  const unsent = spots.filter(s => !s.synced && s.done !== false).length;
+  if (SHARE && unsent) {
+    await syncNow();
+    const still = (await allSpots()).filter(s => !s.synced && s.done !== false).length;
+    if (still && !(await ask(`まだ送信できていない記録が${still}つあります。リセットするとこの記録は消えます。それでもリセットしますか？`))) return false;
+  }
+  if (!(await ask("この端末の猫の名前と記録をリセットしますか？（送信済みの記録はみんなの記録に残ります）"))) return false;
+  try { await tx("readwrite", s => s.clear()); } catch (e) {}
+  try { localStorage.removeItem(LSP + "cat"); localStorage.removeItem(LSP + "start"); localStorage.removeItem(LSP + "restyle"); } catch (e) {}
+  DEVICE = Math.random().toString(36).slice(2, 10); ls.set("device", DEVICE);
+  return true;
+}
+
+(async () => {
+  await recover();
+  if (params.has("reset")) {
+    const done = await resetDevice();
+    const u = new URL(location.href); u.searchParams.delete("reset");
+    history.replaceState({ neko: 1 }, "", u.pathname + u.search);
+    if (done) { $("catname").value = ""; checkName(); show("start"); toast("リセットしました"); syncNow(); return; }
+  }
+  if (STAFF) { show("all"); return; }   // スタッフは最初からみんなの記録
+  if (ls.get("start") && ls.get("cat")) show("walk"); else show("start");
+  syncNow(); loadAll();
+})();
+// 圏外でもアプリを開けるよう、アプリ本体をスマホに保存しておく
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  try { navigator.serviceWorker.register("./sw.js").catch(() => {}); } catch (e) {}
+}
+}
+</script>
+</body>
+</html>
